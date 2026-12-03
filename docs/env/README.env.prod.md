@@ -51,13 +51,13 @@ OSS 原生兼容 S3 协议，代码统一走 `@earthworm/storage`（AWS SDK）�
    但 forge 的音视频上传是**浏览器直接 PUT 到 OSS**（见 `README.backend.md`「为什么素材要直传」），
    浏览器会先发 `OPTIONS` 预检，所以桶的「跨域设置」必须放行前端来源：
 
-   | 项           | 值                                                                          |
-   | ------------ | --------------------------------------------------------------------------- |
-   | 来源 Origin  | `https://englishforfun.bananablog.cc`（有多个前端域名就逐条列出，别用 `*`） |
-   | 允许 Methods | `PUT`、`GET`、`HEAD`                                                        |
-   | 允许 Headers | `*`（至少要有 `Content-Type`，浏览器 PUT 文件时会带）                       |
-   | 暴露 Headers | `ETag`（可选，便于以后做校验/断点续传）                                     |
-   | 缓存时间     | `600`                                                                       |
+   | 项           | 值                                                                        |
+   | ------------ | ------------------------------------------------------------------------- |
+   | 来源 Origin  | `https://englishforfun.example.com`（有多个前端域名就逐条列出，别用 `*`） |
+   | 允许 Methods | `PUT`、`GET`、`HEAD`                                                      |
+   | 允许 Headers | `*`（至少要有 `Content-Type`，浏览器 PUT 文件时会带）                     |
+   | 暴露 Headers | `ETag`（可选，便于以后做校验/断点续传）                                   |
+   | 缓存时间     | `600`                                                                     |
 
    没配或配错时，浏览器控制台报 `blocked by CORS policy`，前端提示「直传对象存储失败（多半是 OSS 桶未配置 CORS 跨域规则）」。
 
@@ -118,10 +118,10 @@ S3_PRESIGN_PUT_EXPIRES_SECONDS="600"
 | `NODE_ENV`    | 否    | `production`（生产构建）                              | `production` 才会注入 Clarity。               |
 
 > 注意：API 的 CORS 放行来源 = `apps/api/src/main.ts` 里的**内置兜底清单**
-> （`https://englishforfun.bananablog.cc`、过渡期的 `https://bananablog.cc`、`localhost:*`、
-> `earthworm.cuixueshe.com(:81)`、`*.english-for-fun-d7h.pages.dev`）+ 环境变量 `CORS_ORIGINS` 追加项。
+> （`https://englishforfun.example.com`、过渡期的 `https://example.com`、`localhost:*`、
+> `earthworm.cuixueshe.com(:81)`、`*.english-for-fun-<账号hash>.pages.dev`）+ 环境变量 `CORS_ORIGINS` 追加项。
 > **加域名优先用 `CORS_ORIGINS`（改 env 即可，不用重建镜像）**；内置清单必须精确列举，
-> 禁止写子域通配符（`bananablog.cc` 下还有别的项目，通配会让无关子域带 Cookie 调本 API）。
+> 禁止写子域通配符（`example.com` 下还有别的项目，通配会让无关子域带 Cookie 调本 API）。
 > 媒体走预签名 URL 直连 OSS，不受 API CORS 限制。
 
 ## 三、Course Forge（`apps/api/.env.prod` 的 FORGE\_\* 段）
