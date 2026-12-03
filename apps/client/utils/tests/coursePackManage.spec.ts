@@ -39,7 +39,13 @@ describe("validateStatements", () => {
 });
 
 describe("buildCreateCoursePackPayload", () => {
-  const pack = { title: "新课程包", description: "desc", cover: "", video: "" };
+  const pack = {
+    title: "新课程包",
+    description: "desc",
+    cover: "",
+    video: "",
+    category: "non-music" as const,
+  };
   const statements = [{ english: "Hello.", chinese: "你好。", phonetic: "/həˈloʊ/" }];
 
   it("builds a full payload with a single course object", () => {
@@ -52,9 +58,19 @@ describe("buildCreateCoursePackPayload", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.payload.title).toBe("新课程包");
+      expect(result.payload.category).toBe("non-music");
       expect(result.payload.courses.title).toBe("第一课");
       expect(result.payload.courses.statements).toEqual(statements);
     }
+  });
+
+  it("carries the chosen category into the payload", () => {
+    const result = buildCreateCoursePackPayload(
+      { ...pack, category: "music" },
+      { title: "", description: "", statements },
+    );
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.payload.category).toBe("music");
   });
 
   it("requires pack title", () => {
@@ -209,6 +225,7 @@ describe("parseCoursePackJsonImport", () => {
         description: "由本地 Course Forge 流水线生成（dialogue）",
         cover: "",
         video: "",
+        category: "non-music",
       });
       expect(result.course.title).toBe("唯一课程");
       expect(result.course.description).toBe("开场");
@@ -218,6 +235,20 @@ describe("parseCoursePackJsonImport", () => {
         { english: "I", chinese: "我", phonetic: "/aɪ/" },
       ]);
     }
+  });
+
+  it("accepts an explicit category and rejects an invalid one", () => {
+    const withMusic = parseCoursePackJsonImport(
+      JSON.stringify({ ...JSON.parse(fullPackJson), category: "music" }),
+    );
+    expect(withMusic.ok).toBe(true);
+    if (withMusic.ok) expect(withMusic.pack.category).toBe("music");
+
+    const invalid = parseCoursePackJsonImport(
+      JSON.stringify({ ...JSON.parse(fullPackJson), category: "pop" }),
+    );
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) expect(invalid.error).toContain("category 只能是");
   });
 
   it("imports are compatible with buildCreateCoursePackPayload", () => {
