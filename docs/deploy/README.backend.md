@@ -1,18 +1,21 @@
 # 后端部署操作指南（README.backend.md）
 
-把 `apps/api` 部署到阿里云 ECS（2核2G），通过 Cloudflare Tunnel 对外提供 `https://api.你的域名`。
+把 `apps/api` 部署到阿里云 ECS（2核2G），通过 Cloudflare Tunnel 对外提供 `https://api.bananablog.cc`。
 环境变量逐项说明见 [README.env.prod.md](README.env.prod.md)。
 
 ## 架构与原理
 
 ```
-浏览器 → https://你的域名（CF Pages 前端）
-       → https://api.你的域名（CF 自动签证书）
+浏览器 → https://englishforfun.bananablog.cc（CF Pages 前端）
+       → https://api.bananablog.cc（CF 自动签证书）
        → Cloudflare Tunnel（出站连接，服务器无需开任何入站端口）
        → 宿主机 cloudflared（apt 安装，systemd 服务）
        → 127.0.0.1:3001 api 容器（NestJS）
        → pg 容器（Postgres 16，仅 docker 内网，数据挂卷）
 媒体文件走 OSS 预签名 URL 直连，不经过 api。
+
+同机其它项目复用同一条隧道（各自独立 compose 项目、只绑 127.0.0.1）：
+浏览器 → https://todo.bananablog.cc → Cloudflare Tunnel → 127.0.0.1:8000 todo 容器
 ```
 
 要点：
@@ -23,12 +26,12 @@
 - **未备案域名必须走 Tunnel**：大陆服务器对未备案域名的 80/443 入站会被阿里云阻断（.cc 等域名无法备案），直连方案不可行。
 - **素材上传必须是浏览器直传 OSS**：Cloudflare 对回源有 **100s 硬超时**（所有套餐一致，不可调），而本项目的 Tunnel 回源有效上行实测只有 ~47KB/s（cloudflared 落到了洛杉矶边缘 + 丢包）。走 API 中转时 8MB 素材都传不完，必然 524。现在前端先 `POST /forge/uploads/presign`（课程包配套视频走 `POST /course-pack/video/presign`）拿预签名 PUT，浏览器直接写 OSS，再用 `.../from-upload` 只带 `videoKey` 完成建任务/入库。**代价是 OSS 桶必须配 CORS**（见 [README.env.prod.md](../env/README.env.prod.md)）。
 - **旧 multipart 入口（`POST /forge/jobs`）只做兼容**：给缓存了旧前端产物的页面兜底；它会重新把素材经 Tunnel 拉到服务器，大文件必然 524，不要再用。
-- 内存预算：api ≤1G（含 forge/ffmpeg 子进程）、pg ≤512M、cloudflared ~30M，其余留给系统；可选 2G swap 兜底（见文末）。
+- 内存预算：api ≤1G（含 forge/ffmpeg 子进程）、pg ≤512M、cloudflared ~30M，其余留给系统；可选 2G swap 兜底（见文末）。**2核2G 已接近上限，同机再跑别的项目必须先 `free -h` 核算，并给新服务设 `mem_limit`。**
 
 ## 前置条件
 
 - 阿里云 ECS（2核2G 起步），**有公网出口**：绑按量 EIP（按流量计费，小流量场景约 ¥15-20/月）或 VPC 配 NAT 网关 + SNAT。EIP 需长期绑定——Tunnel 是常驻长连接，解绑即断网
-- 域名 `你的域名` 托管 Cloudflare，前端已上 CF Pages
+- 域名 `bananablog.cc` 托管 Cloudflare，前端已上 CF Pages（`englishforfun.bananablog.cc`）
 - OSS 桶 + RAM AccessKey、百炼 Key：按 [README.env.prod.md](README.env.prod.md) 完成
 - 阿里云容器镜像服务 ACR **个人实例**（免费，见第 1 步）
 - 本地 Windows 装好 Docker Desktop 并启动
@@ -146,8 +149,13 @@ mkdir -p /opt/earthworm
    ```
 2. CF 面板 → **Zero Trust → Networks → Tunnels → Create a tunnel** → 选 **Cloudflared** → 命名 `earthworm-api`
 3. 页面给出安装命令（`cloudflared service install eyJ...`）——**在服务器直接执行它**。会注册成 systemd 服务，开机自启、断线自动重连
-4. **Public hostname**：Subdomain `api`，Domain `你的域名`；Service **HTTP**，URL `http://localhost:3001`；保存。CF 自动建 DNS CNAME 并签证书，无需手动 A 记录
+4. **Public hostname**：Subdomain `api`，Domain `bananablog.cc`；Service **HTTP**，URL `http://localhost:3001`；保存。CF 自动建 DNS CNAME 并签证书，无需手动 A 记录
 5. 验证：`sudo systemctl status cloudflared` 为 active；CF 面板 tunnel 状态 HEALTHY
+
+> **多项目复用同一 Tunnel**：同一个 tunnel 可以挂多条 Public hostname，各自指向本机不同端口，
+> 例如 `todo.bananablog.cc` → `http://localhost:8000`（Python 服务）。面板加完即生效，
+> **cloudflared 不用重启、不用重新 install**（配置由边缘下发）。安全组入方向仍然只需 22。
+> 代价是共享同一条隧道带宽，大文件上传会互相挤占。
 
 > 大陆出站连 CF 边缘偶发慢/不稳：QUIC(UDP 7844) 不通时 cloudflared 自动降级 HTTP2(443)，一般无碍。
 
@@ -173,13 +181,13 @@ curl -i http://127.0.0.1:3001/auth/me                    # 401 JSON = 正常（�
 curl -i -X POST http://127.0.0.1:3001/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"<用户名>","password":"<密码>"}'        # 200/201 + Set-Cookie
-curl -i https://api.你的域名/auth/me                      # 401 = CF 链路通
+curl -i https://api.bananablog.cc/auth/me                   # 401 = CF 链路通
 ```
 
-最后浏览器打开 `https://你的域名`：登录、上传音频/视频（走 OSS）、TTS 发音、跑一个 forge 转写（验证 ffmpeg 子进程）各试一次。
+最后浏览器打开 `https://englishforfun.bananablog.cc`：登录、上传音频/视频（走 OSS）、TTS 发音、跑一个 forge 转写（验证 ffmpeg 子进程）各试一次。
 再 `docker compose down && docker compose up -d` 确认数据仍在（pg 卷正确）；重启服务器后容器与 cloudflared 自动拉起；公网扫描确认 3001/5432 不可达。
 
-> 浏览器必须走 https 域名登录（prod Cookie 是 `Secure; SameSite=None`）；直接访问 `http://服务器IP:3001` 登录不上属预期（端口本就未对公网开放）。`*.pages.dev` 预览域名不在 CORS 白名单，属已知现状。
+> 浏览器必须走 https 域名登录（prod Cookie 是 `Secure; SameSite=None`）；直接访问 `http://服务器IP:3001` 登录不上属预期（端口本就未对公网开放）。`*.pages.dev` 预览域名有内置正则兜底，自定义域名需在 `CORS_ORIGINS` 或 `main.ts` 内置清单里放行。
 
 ## 日常更新与回滚
 
@@ -211,7 +219,8 @@ docker compose pull api && docker compose up -d api   # 迁移随启动自动跑
 | 日志刷 `ECONNREFUSED 127.0.0.1:5432`    | `DATABASE_URL` 主机填成了 `localhost`，应改成服务名 `pg`；改后 `docker compose up -d --force-recreate api`（`restart` 不重读 env_file）                                                           |
 | 接着报 `password authentication failed` | 主机名已对但账号/密码不对：用户须是 `earthworm`、密码须与 `.env` 的 `POSTGRES_PASSWORD` 一致；含特殊字符要百分号转义                                                                              |
 | CF 502 / Error 1033                     | `systemctl status cloudflared` 与 `journalctl -u cloudflared`：token 是否有效、面板 Service URL 是否 `localhost:3001`                                                                             |
-| 浏览器登录不上但 curl 正常              | 必须走 https 域名（Secure Cookie）；前端域名需在 CORS 白名单                                                                                                                                      |
+| 浏览器登录不上但 curl 正常              | 必须走 https 域名（Secure Cookie）；前端域名需在 CORS 放行清单（内置兜底或 `CORS_ORIGINS`）                                                                                                       |
+| 浏览器报 CORS 但 curl 有 ACAO 头        | `docker compose logs api \| grep CORS` 核对实际放行清单；改过 `CORS_ORIGINS` 必须 `up -d --force-recreate api`，`restart` 不重读 env_file                                                         |
 | pull 超时                               | daemon.json 加速是否生效；ACR 是否 login；同地域试 VPC 端点                                                                                                                                       |
 | forge 失败                              | 查百炼 Key；`docker compose exec api node -e "console.log(require('ffmpeg-static'))"` 确认二进制存在                                                                                              |
 | 上传素材 524 / 按钮一直转圈             | 旧路径会把文件经 Tunnel 拉到服务器，100s 必超时。确认 Network 里有 `/forge/uploads/presign` 或 `/course-pack/video/presign`（直传）；再查 OSS 桶 CORS（控制台报 `blocked by CORS policy` 就是它） |
