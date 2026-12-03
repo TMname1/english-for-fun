@@ -1,13 +1,13 @@
 # 后端部署操作指南（README.backend.md）
 
-把 `apps/api` 部署到阿里云 ECS（2核2G），通过 Cloudflare Tunnel 对外提供 `https://api.bananablog.cc`。
+把 `apps/api` 部署到阿里云 ECS（2核2G），通过 Cloudflare Tunnel 对外提供 `https://api.example.com`。
 环境变量逐项说明见 [README.env.prod.md](README.env.prod.md)。
 
 ## 架构与原理
 
 ```
-浏览器 → https://englishforfun.bananablog.cc（CF Pages 前端）
-       → https://api.bananablog.cc（CF 自动签证书）
+浏览器 → https://englishforfun.example.com（CF Pages 前端）
+       → https://api.example.com（CF 自动签证书）
        → Cloudflare Tunnel（出站连接，服务器无需开任何入站端口）
        → 宿主机 cloudflared（apt 安装，systemd 服务）
        → 127.0.0.1:3001 api 容器（NestJS）
@@ -15,7 +15,7 @@
 媒体文件走 OSS 预签名 URL 直连，不经过 api。
 
 同机其它项目复用同一条隧道（各自独立 compose 项目、只绑 127.0.0.1）：
-浏览器 → https://todo.bananablog.cc → Cloudflare Tunnel → 127.0.0.1:8000 todo 容器
+浏览器 → https://todo.example.com → Cloudflare Tunnel → 127.0.0.1:8000 todo 容器
 ```
 
 要点：
@@ -31,7 +31,7 @@
 ## 前置条件
 
 - 阿里云 ECS（2核2G 起步），**有公网出口**：绑按量 EIP（按流量计费，小流量场景约 ¥15-20/月）或 VPC 配 NAT 网关 + SNAT。EIP 需长期绑定——Tunnel 是常驻长连接，解绑即断网
-- 域名 `bananablog.cc` 托管 Cloudflare，前端已上 CF Pages（`englishforfun.bananablog.cc`）
+- 域名 `example.com` 托管 Cloudflare，前端已上 CF Pages（`englishforfun.example.com`）
 - OSS 桶 + RAM AccessKey、百炼 Key：按 [README.env.prod.md](README.env.prod.md) 完成
 - 阿里云容器镜像服务 ACR **个人实例**（免费，见第 1 步）
 - 本地 Windows 装好 Docker Desktop 并启动
@@ -41,9 +41,11 @@
 控制台 → 容器镜像服务 → **个人实例**：
 
 1. 设置访问密码（push/pull 登录用，不是阿里云登录密码）
-2. 创建命名空间（如 `my-ns`）
-3. 创建**私有**仓库 `earthworm-api`
+2. 创建命名空间（如 `my-ns`；个人版一个账号最多 **3 个**命名空间）
+3. 创建**私有**仓库 `earthworm-api`（个人版默认允许直接 push，推上来会自动建同名私有仓库）
 4. **地域选与 ECS 相同**（下文以 cn-hangzhou 为例）
+
+> 个人版实例没有 `registry.cn-hangzhou.aliyuncs.com` 这类统一域名，每个实例有自己的独立域名，形如 `crpi-xxxxxxxxxxxx.cn-<region>.personal.cr.aliyuncs.com`（`crpi-` 开头），在控制台「实例列表 → 基本信息」里能看到。下文命令里出现的都是占位域名，替换成你自己的实例域名即可。
 
 ## 第 2 步：本地构建镜像（仓库根执行）
 
@@ -77,6 +79,15 @@ ffmpeg-static 从 GitHub 下载二进制若超时：给 Docker Desktop 配代理
 docker tag earthworm-api:local registry.cn-hangzhou.aliyuncs.com/<命名空间>/earthworm-api:v1
 echo '<密码>' | docker login --username=<阿里云账号全名> --password-stdin registry.cn-hangzhou.aliyuncs.com
 docker push registry.cn-hangzhou.aliyuncs.com/<命名空间>/earthworm-api:v1
+```
+
+个人版实例的实际用法（把 `<实例域名>` / `<命名空间>` / `<阿里云账号全名>` 换成你自己的）：
+
+```bash
+ACR=crpi-xxxxxxxxxxxx.cn-<region>.personal.cr.aliyuncs.com
+echo '<ACR访问凭证密码>' | docker login --username=<阿里云账号全名> --password-stdin $ACR
+docker tag earthworm-api:local $ACR/<命名空间>/earthworm-api:v1
+docker push $ACR/<命名空间>/earthworm-api:v1
 ```
 
 建议双 tag（v1 + git 短 SHA），回滚有据。
@@ -133,9 +144,9 @@ mkdir -p /opt/earthworm
 
 4. 登录 ACR（私有仓库 pull 需要）：
    ```bash
-   docker login --username=<阿里云账号全名> registry.cn-hangzhou.aliyuncs.com
+   docker login --username=<阿里云账号全名> crpi-xxxxxxxxxxxx.cn-<region>.personal.cr.aliyuncs.com
    ```
-   同地域可试 VPC 端点 `registry-vpc.cn-hangzhou.aliyuncs.com`（免公网流量），不通则用公网域名。
+   个人版新实例的 VPC 端点形如 `crpi-<实例名>-vpc.cn-<region>.personal.cr.aliyuncs.com`，只对**同地域** ECS 有效；ECS 与实例不同地域时只能用公网域名。
 5. **安全组**：入方向**只留 SSH（22）**（源最好限自己的 IP），不开 80/443/3001/5432。api 只绑 127.0.0.1，pg 无端口映射，对外流量全部走 Tunnel。
 
 ## 第 5 步：创建 Cloudflare Tunnel（宿主机 cloudflared）
@@ -149,11 +160,11 @@ mkdir -p /opt/earthworm
    ```
 2. CF 面板 → **Zero Trust → Networks → Tunnels → Create a tunnel** → 选 **Cloudflared** → 命名 `earthworm-api`
 3. 页面给出安装命令（`cloudflared service install eyJ...`）——**在服务器直接执行它**。会注册成 systemd 服务，开机自启、断线自动重连
-4. **Public hostname**：Subdomain `api`，Domain `bananablog.cc`；Service **HTTP**，URL `http://localhost:3001`；保存。CF 自动建 DNS CNAME 并签证书，无需手动 A 记录
+4. **Public hostname**：Subdomain `api`，Domain `example.com`；Service **HTTP**，URL `http://localhost:3001`；保存。CF 自动建 DNS CNAME 并签证书，无需手动 A 记录
 5. 验证：`sudo systemctl status cloudflared` 为 active；CF 面板 tunnel 状态 HEALTHY
 
 > **多项目复用同一 Tunnel**：同一个 tunnel 可以挂多条 Public hostname，各自指向本机不同端口，
-> 例如 `todo.bananablog.cc` → `http://localhost:8000`（Python 服务）。面板加完即生效，
+> 例如 `todo.example.com` → `http://localhost:8000`（Python 服务）。面板加完即生效，
 > **cloudflared 不用重启、不用重新 install**（配置由边缘下发）。安全组入方向仍然只需 22。
 > 代价是共享同一条隧道带宽，大文件上传会互相挤占。
 
@@ -181,10 +192,10 @@ curl -i http://127.0.0.1:3001/auth/me                    # 401 JSON = 正常（�
 curl -i -X POST http://127.0.0.1:3001/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"<用户名>","password":"<密码>"}'        # 200/201 + Set-Cookie
-curl -i https://api.bananablog.cc/auth/me                   # 401 = CF 链路通
+curl -i https://api.example.com/auth/me                   # 401 = CF 链路通
 ```
 
-最后浏览器打开 `https://englishforfun.bananablog.cc`：登录、上传音频/视频（走 OSS）、TTS 发音、跑一个 forge 转写（验证 ffmpeg 子进程）各试一次。
+最后浏览器打开 `https://englishforfun.example.com`：登录、上传音频/视频（走 OSS）、TTS 发音、跑一个 forge 转写（验证 ffmpeg 子进程）各试一次。
 再 `docker compose down && docker compose up -d` 确认数据仍在（pg 卷正确）；重启服务器后容器与 cloudflared 自动拉起；公网扫描确认 3001/5432 不可达。
 
 > 浏览器必须走 https 域名登录（prod Cookie 是 `Secure; SameSite=None`）；直接访问 `http://服务器IP:3001` 登录不上属预期（端口本就未对公网开放）。`*.pages.dev` 预览域名有内置正则兜底，自定义域名需在 `CORS_ORIGINS` 或 `main.ts` 内置清单里放行。

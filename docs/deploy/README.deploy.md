@@ -41,22 +41,22 @@ pnpm deploy:serve
    ```bash
    docker build --platform linux/amd64 -f apps/api/Dockerfile -t earthworm-api:local .
    ```
-2. **打 tag**：`v1-<最后一条 git 短哈希>`，例如 `v1-9f3a2c1`，推到阿里云 ACR：
+2. **打 tag**：`v1-<最后一条 git 短哈希>`，例如 `v1-9f3a2c1`，推到阿里云 ACR（地址取 `scripts/.env.prod` 的 `ACR_REGISTRY` / `ACR_NAMESPACE`）：
    ```bash
-   docker tag earthworm-api:local registry.cn-hangzhou.aliyuncs.com/<命名空间>/earthworm-api:v1-<hash>
+   docker tag earthworm-api:local <ACR_REGISTRY>/<ACR_NAMESPACE>/earthworm-api:v1-<hash>
    ```
 3. **本地登录 ACR**（密码走 stdin，不进命令行历史）：
    ```bash
-   echo '<密码>' | docker login --username=<阿里云账号全名> --password-stdin registry.cn-hangzhou.aliyuncs.com
+   echo '<密码>' | docker login --username=<阿里云账号全名> --password-stdin <ACR_REGISTRY>
    ```
 4. **推送镜像**（每次都是唯一 tag，便于回滚）：
    ```bash
-   docker push registry.cn-hangzhou.aliyuncs.com/<命名空间>/earthworm-api:v1-<hash>
+   docker push <ACR_REGISTRY>/<ACR_NAMESPACE>/earthworm-api:v1-<hash>
    ```
 5. **SSH 连服务器，覆盖 `/opt/earthworm` 下的变量文件**——上传 `docker-compose.yml`、`.env.prod`，并把 `.env` 里的 `API_IMAGE` 改成本次的新 tag 后上传（`.env.prod` 含真实密钥，本地 `apps/api/deploy/.env*` 是 source of truth，见下文环境变量说明）。
 6. **服务器登录 ACR**（私有仓库 pull 需要）：
    ```bash
-   echo '<密码>' | docker login --username=<阿里云账号全名> --password-stdin registry.cn-hangzhou.aliyuncs.com
+   echo '<密码>' | docker login --username=<阿里云账号全名> --password-stdin <ACR_REGISTRY>
    ```
 7. **进入部署目录**：`cd /opt/earthworm`
 8. **拉取新镜像**：`docker compose pull`（按 `.env` 的新 `API_IMAGE` 拉本次 tag）
@@ -75,19 +75,19 @@ pnpm deploy:serve
 
 模板 [`scripts/.env.prod.example`](scripts/.env.prod.example)。复制为 `scripts/.env.prod` 后填写，`pnpm deploy:serve` 通过 `--env-file` 读取。它决定"推到哪、怎么连服务器"：
 
-| 变量               | 说明                                                                         |
-| ------------------ | ---------------------------------------------------------------------------- |
-| `ACR_REGISTRY`     | 镜像仓库域名，默认杭州 `registry.cn-hangzhou.aliyuncs.com`，换地域要同步改。 |
-| `ACR_NAMESPACE`    | ACR 命名空间。                                                               |
-| `ACR_USERNAME`     | 阿里云**账号全名**（不是 AccessKey，也不是登录密码）。                       |
-| `ACR_PASSWORD`     | ACR **访问凭证密码**（专用，非阿里云登录密码）。                             |
-| `IMAGE_NAME`       | 仓库名，默认 `earthworm-api`。                                               |
-| `IMAGE_TAG_PREFIX` | tag 前缀，默认 `v1`；实际推 `v1-<git短哈希>`。                               |
-| `SSH_HOST`         | 服务器公网 IP / 域名。                                                       |
-| `SSH_PORT`         | SSH 端口，默认 `22`。                                                        |
-| `SSH_USER`         | SSH 登录用户名。                                                             |
-| `SSH_PASSWORD`     | SSH 登录密码。                                                               |
-| `REMOTE_DIR`       | 服务器部署目录，默认 `/opt/earthworm`。                                      |
+| 变量               | 说明                                                                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ACR_REGISTRY`     | 镜像仓库域名。个人版新实例是 `crpi-` 开头的独立域名，形如 `crpi-xxxxxxxxxxxx.cn-<region>.personal.cr.aliyuncs.com`（见控制台「实例列表 → 基本信息」）。 |
+| `ACR_NAMESPACE`    | ACR 命名空间（如 `my-ns`），必须与镜像地址里的 namespace 一致。                                                                                         |
+| `ACR_USERNAME`     | 阿里云**账号全名**（不是 AccessKey，也不是登录密码）。                                                                                                  |
+| `ACR_PASSWORD`     | ACR **访问凭证密码**（专用，非阿里云登录密码）。                                                                                                        |
+| `IMAGE_NAME`       | 仓库名，默认 `earthworm-api`。                                                                                                                          |
+| `IMAGE_TAG_PREFIX` | tag 前缀，默认 `v1`；实际推 `v1-<git短哈希>`。                                                                                                          |
+| `SSH_HOST`         | 服务器公网 IP / 域名。                                                                                                                                  |
+| `SSH_PORT`         | SSH 端口，默认 `22`。                                                                                                                                   |
+| `SSH_USER`         | SSH 登录用户名。                                                                                                                                        |
+| `SSH_PASSWORD`     | SSH 登录密码。                                                                                                                                          |
+| `REMOTE_DIR`       | 服务器部署目录，默认 `/opt/earthworm`。                                                                                                                 |
 
 ### 2）`apps/api/deploy/.env` 与 `.env.prod` —— 给服务器上的容器用（脚本会上传覆盖）
 
