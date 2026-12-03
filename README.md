@@ -4,6 +4,8 @@
 
 > Learn English by typing: course videos are split into sentences, and you type each Chinese sentence out in English (or take dictation) while listening to the original audio.
 
+This project is a derivative of the original [cuixueshe/earthworm](https://github.com/cuixueshe/earthworm).
+
 ## ✨ What it does
 
 - **Typing-based learning game** — two modes: Chinese → English (default) and dictation. A custom per-character input field with typing sounds, each sentence split into Question / Answer phases, scored live.

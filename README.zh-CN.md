@@ -4,6 +4,8 @@
 
 > 用「连词成句」的打字游戏学英语：把课程视频切成一句一句话，用键盘把中文敲成英文（或听写），边打边听原声。
 
+本项目源自原项目 [cuixueshe/earthworm](https://github.com/cuixueshe/earthworm)，在此基础上二次开发。
+
 ## ✨ 它能做什么
 
 - **打字式学习游戏**：中译英（默认）与听写两种模式，自绘逐字符输入框 + 打字音效，每句分 Question / Answer 两阶段，实时判分。
@@ -56,6 +58,9 @@ pnpm dev:serve
 
 # 7. 另开一个终端启动前端 http://localhost:3000
 pnpm dev:client
+
+# (6+7). 或者一个终端同时启动前后端服务
+pnpm dev:all
 ```
 
 浏览器打开 <http://localhost:3000>，用 `apps/api/.env` 里的 `AUTH_TFGZSDVU` / `AUTH_PASSWORD` 登录。
@@ -73,8 +78,8 @@ pnpm dev:client
 线上是「静态前端 + 单机后端」的组合，媒体文件不进服务器：
 
 ```
-浏览器 → Cloudflare Pages（Nuxt 静态产物）
-       → https://api.<你的域名>（Cloudflare 自动签证书）
+浏览器 → Cloudflare Pages（Nuxt 静态产物，englishforfun.bananablog.cc）
+       → https://api.bananablog.cc（Cloudflare 自动签证书）
        → Cloudflare Tunnel（只要求服务器出站，无需开入站端口）
        → ECS 上的 api 容器（NestJS :3001）+ Postgres 容器
 媒体：浏览器用预签名 URL 直连阿里云 OSS
