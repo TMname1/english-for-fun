@@ -131,7 +131,10 @@ export async function prepareRun(
   const meta: ForgeMeta = {
     runId,
     title: opts.title,
-    description: opts.description ?? `由本地 Course Forge 流水线生成（${opts.type}）`,
+    // 默认描述里用中文标签，避免用户在课程列表看到 (dialogue)
+    description:
+      opts.description ??
+      `由本地 Course Forge 流水线生成（${opts.type === "music" ? "音乐" : "非音乐"}）`,
     type: opts.type,
     audioPath: mediaPath,
     ...(isVideo ? { videoPath: mediaPath } : {}),

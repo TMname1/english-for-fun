@@ -119,6 +119,8 @@ export async function forgeImport(outDir: string): Promise<CreateCoursePackRespo
     description: payload.description ?? "",
     cover: payload.cover ?? "",
     video: videoKey ?? undefined,
+    // 分类只是标签：命令行导入时按 meta.type 映射（course.json 本身不含 type）
+    category: meta?.type === "music" ? "music" : "non-music",
     courses: {
       title: payload.courses.title,
       description: payload.courses.description ?? "",
