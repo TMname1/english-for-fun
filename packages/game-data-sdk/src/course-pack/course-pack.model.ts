@@ -1,3 +1,5 @@
+import type { CourseCategory } from "@earthworm/schema";
+
 export interface WordTiming {
   word: string;
   start: number;
@@ -32,5 +34,10 @@ export interface CreateCoursePack {
   cover: string;
   /** 配套视频链接（站内路径如 /course-video/xxx.mp4，或外部 URL），可选 */
   video?: string;
+  /**
+   * 课程分类（仅是标签）：non-music（默认）/ music。
+   * 更新课程包时不传该字段表示保持原值，不会被默认值覆盖。
+   */
+  category?: CourseCategory;
   courses: Course;
 }

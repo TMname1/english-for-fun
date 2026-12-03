@@ -21,6 +21,7 @@ export async function createCoursePack(coursePackInfo: CreateCoursePack) {
         description: coursePackInfo.description,
         cover: coursePackInfo.cover,
         video: coursePackInfo.video ?? "",
+        category: coursePackInfo.category ?? "non-music",
       })
       .returning();
 
@@ -103,6 +104,8 @@ export async function updateCoursePack(coursePackId: string, coursePackInfo: Cre
         description: coursePackInfo.description,
         cover: coursePackInfo.cover,
         ...(coursePackInfo.video !== undefined ? { video: coursePackInfo.video } : {}),
+        // 分类同样「未传不改」：学习页改句子/删句子不携带 category，不能把分类打回默认值
+        ...(coursePackInfo.category !== undefined ? { category: coursePackInfo.category } : {}),
       })
       .where(eq(coursePackSchema.id, coursePackId))
       .returning();
