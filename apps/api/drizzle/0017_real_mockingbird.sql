@@ -1,0 +1,1 @@
+ALTER TABLE "course_packs" ADD COLUMN "category" text DEFAULT 'non-music' NOT NULL;
