@@ -78,8 +78,8 @@ pnpm dev:all
 线上是「静态前端 + 单机后端」的组合，媒体文件不进服务器：
 
 ```
-浏览器 → Cloudflare Pages（Nuxt 静态产物，englishforfun.bananablog.cc）
-       → https://api.bananablog.cc（Cloudflare 自动签证书）
+浏览器 → Cloudflare Pages（Nuxt 静态产物，<你的前端域名>）
+       → https://api.<你的域名>（Cloudflare 自动签证书）
        → Cloudflare Tunnel（只要求服务器出站，无需开入站端口）
        → ECS 上的 api 容器（NestJS :3001）+ Postgres 容器
 媒体：浏览器用预签名 URL 直连阿里云 OSS
