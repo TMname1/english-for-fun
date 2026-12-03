@@ -9,6 +9,17 @@
         <h2 class="text-center text-3xl font-bold dark:border-gray-600">
           {{ coursePackStore.currentCoursePack?.title }}
         </h2>
+        <span
+          v-if="coursePackStore.currentCoursePack"
+          class="badge badge-sm"
+          :class="
+            coursePackStore.currentCoursePack.category === 'music'
+              ? 'badge-secondary'
+              : 'badge-ghost'
+          "
+        >
+          {{ courseCategoryLabel(coursePackStore.currentCoursePack.category) }}
+        </span>
         <p
           v-if="coursePackStore.currentCoursePack?.description"
           class="text-center text-sm opacity-70"
@@ -39,6 +50,7 @@ import { ref } from "vue";
 import { useRoute } from "vue-router";
 
 import { useCoursePackStore } from "~/store/coursePack";
+import { courseCategoryLabel } from "~/utils/courseCategory";
 
 const isLoading = ref(false);
 const route = useRoute();
