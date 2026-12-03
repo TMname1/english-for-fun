@@ -2,6 +2,7 @@ import { Type } from "class-transformer";
 import {
   ArrayNotEmpty,
   IsArray,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -89,6 +90,14 @@ export class CreateCoursePackDto {
   @IsString()
   @IsOptional()
   video?: string;
+
+  /**
+   * 课程分类（仅是标签，不改变学习/转写流程）：non-music（默认）/ music。
+   * 更新时不传该字段表示保持原值（学习页改句子/删句子就不会冲掉分类）。
+   */
+  @IsIn(["non-music", "music"])
+  @IsOptional()
+  category?: "non-music" | "music";
 
   @ValidateNested()
   @Type(() => CourseDto)

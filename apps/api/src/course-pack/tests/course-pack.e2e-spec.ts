@@ -80,6 +80,8 @@ describe("course-pack e2e", () => {
         const packs = await db.query.coursePack.findMany();
         expect(packs).toHaveLength(1);
         expect(packs[0]!.title).toBe("新对话课程");
+        // 未传分类时按默认「非音乐」入库
+        expect(packs[0]!.category).toBe("non-music");
 
         const statements = await db.query.statement.findMany();
         expect(statements).toHaveLength(2);
@@ -294,6 +296,7 @@ describe("course-pack e2e", () => {
       description: "原描述",
       cover: "cover.png",
       video: "course-video/e2e.mp4",
+      category: "music",
     });
     await insertStatement(db, coursePackId, 2, {
       english: "two",
@@ -313,6 +316,7 @@ describe("course-pack e2e", () => {
           description: "原描述",
           cover: "cover.png",
           video: "course-video/e2e.mp4",
+          category: "music",
           mediaKind: "video",
           statements: [
             { english: "one", chinese: "一", phonetic: "/1/" },
@@ -376,6 +380,28 @@ describe("course-pack e2e", () => {
         expect(statements.map((s) => s.english)).not.toContain("old");
         expect(statements.map((s) => s.english)).not.toContain("to-delete");
       });
+  });
+
+  it("patch: keeps the existing category when omitted and updates it when provided", async () => {
+    // 学习页「改句子 / 删句子」的 PATCH 不带 category，不能把分类打回默认值
+    const { id: coursePackId } = await insertCoursePack(db, { title: "音乐课", category: "music" });
+    const statements = [{ english: "alpha", chinese: "甲" }];
+
+    await agent
+      .patch(`/course-pack/${coursePackId}`)
+      .send({ title: "音乐课", courses: { statements } })
+      .expect(200);
+
+    let pack = await db.query.coursePack.findFirst({ where: eq(coursePack.id, coursePackId) });
+    expect(pack?.category).toBe("music");
+
+    await agent
+      .patch(`/course-pack/${coursePackId}`)
+      .send({ title: "音乐课", category: "non-music", courses: { statements } })
+      .expect(200);
+
+    pack = await db.query.coursePack.findFirst({ where: eq(coursePack.id, coursePackId) });
+    expect(pack?.category).toBe("non-music");
   });
 
   it("patch: /course-pack/:coursePackId with unknown id returns 404", async () => {
