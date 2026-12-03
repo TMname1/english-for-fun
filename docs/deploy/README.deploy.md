@@ -94,7 +94,10 @@ pnpm deploy:serve
 这两个是**应用运行时配置**，脚本第 5 步把它们 scp 到 `/opt/earthworm/`：
 
 - `apps/api/deploy/.env`：compose 插值用，含 `API_IMAGE`（脚本自动改写为新 tag）和 `POSTGRES_PASSWORD`。**本地这一份的 `POSTGRES_PASSWORD` 必须和 `.env.prod` 里 `DATABASE_URL` 的密码一致**，否则 api 连不上库反复重启。
-- `apps/api/deploy/.env.prod`：api 容器运行时变量（`DATABASE_URL`、`SECRET`、`AUTH_*`、`S3_*`、`FORGE_*`）。逐项含义见 [README.env.prod.md](README.env.prod.md)。
+- `apps/api/deploy/.env.prod`：api 容器运行时变量（`DATABASE_URL`、`SECRET`、`AUTH_*`、`CORS_ORIGINS`、`S3_*`、`FORGE_*`）。逐项含义见 [README.env.prod.md](README.env.prod.md)。
+
+> ⚠️ 只改了 env（例如新增 `CORS_ORIGINS`）时，服务器上 `docker compose restart api` **不会**重读 env_file，
+> 必须 `docker compose up -d --force-recreate api`；用 `pnpm deploy:serve` 则脚本内部会重建，无需额外操作。
 
 > 因为脚本第 5 步**整份覆盖**服务器上这三个文件，所以**本地 `apps/api/deploy/.env` 和 `.env.prod` 就是唯一真相**：要改服务器配置（换密钥、改 DB、调 OSS），先改本地这两个文件再 `deploy:serve`，不要只在服务器上 `vi`，否则下次一键部署会被本地覆盖回去。
 
