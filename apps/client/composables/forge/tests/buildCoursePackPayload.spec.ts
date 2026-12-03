@@ -43,6 +43,7 @@ describe("buildCoursePackPayload", () => {
 
     expect(payload.video).toBe("course-video/job-1.mp4");
     expect(payload.title).toBe("产物标题");
+    expect(payload.category).toBe("non-music");
     expect(payload.courses.statements[0]).toEqual({
       english: "Hello",
       chinese: "你好",
@@ -56,6 +57,11 @@ describe("buildCoursePackPayload", () => {
   it("leaves video undefined when the job has no object key", () => {
     const payload = buildCoursePackPayload(jobOf({ videoKey: "" }));
     expect(payload.video).toBeUndefined();
+  });
+
+  it("maps the forge type to the course category (music keeps music, dialogue is non-music)", () => {
+    expect(buildCoursePackPayload(jobOf({ type: "music" })).category).toBe("music");
+    expect(buildCoursePackPayload(jobOf({ type: "dialogue" })).category).toBe("non-music");
   });
 
   it("throws when courseJson is missing or statements are empty", () => {

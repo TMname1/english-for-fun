@@ -1,4 +1,4 @@
-import type { UserProgress, UserRecentCoursePack } from "~/types";
+import type { CourseCategory, UserProgress, UserRecentCoursePack } from "~/types";
 import { getHttp } from "./http";
 
 export interface UserProgressApiResponse {
@@ -9,6 +9,8 @@ export interface UserRecentCoursePackApiResponse {
   coursePackId: string;
   title: string;
   description: string;
+  /** 课程分类：non-music（非音乐）/ music（音乐） */
+  category: CourseCategory;
 }
 
 export interface UserProgressUpdate {

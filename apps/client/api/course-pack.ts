@@ -1,4 +1,4 @@
-import type { CoursePack, CoursePackLearning, CoursePacksItem } from "~/types";
+import type { CourseCategory, CoursePack, CoursePackLearning, CoursePacksItem } from "~/types";
 import {
   assertUploadable,
   mediaFetch,
@@ -13,6 +13,8 @@ export type CoursePacksItemApiResponse = {
   title: string;
   description: string;
   cover: string;
+  /** 课程分类：non-music（非音乐）/ music（音乐）；后端加列前可能缺失，读取时按非音乐兜底 */
+  category?: CourseCategory;
 };
 
 export interface StatementWordApiResponse {
@@ -40,6 +42,7 @@ export interface CoursePackApiResponse {
   title: string;
   description: string;
   cover: string;
+  category?: CourseCategory;
   completionCount: number;
 }
 
@@ -59,16 +62,22 @@ export interface CoursePackLearningApiResponse {
 
 export async function fetchCoursePacks() {
   const http = getHttp();
-  return (await http<CoursePacksItemApiResponse[]>("/course-pack", {
+  const items = await http<CoursePacksItemApiResponse[]>("/course-pack", {
     method: "get",
+  });
+  // 后端加列前返回的行没有 category，统一兜底成非音乐，避免筛选/角标出现 undefined
+  return items.map((item) => ({
+    ...item,
+    category: item.category ?? "non-music",
   })) as CoursePacksItem[];
 }
 
 export async function fetchCoursePack(coursePackId: string) {
   const http = getHttp();
-  return (await http<CoursePackApiResponse>(`/course-pack/${coursePackId}`, {
+  const pack = await http<CoursePackApiResponse>(`/course-pack/${coursePackId}`, {
     method: "get",
-  })) as CoursePack;
+  });
+  return { ...pack, category: pack.category ?? "non-music" } as CoursePack;
 }
 
 /**
@@ -156,6 +165,8 @@ export interface CreateCoursePackPayload {
   cover: string;
   /** 配套视频对象键（course-video/xxx.mp4）或外部 URL */
   video?: string;
+  /** 课程分类：non-music（默认）/ music；不传则由服务端按非音乐入库 */
+  category?: CourseCategory;
   courses: CreateCoursePackCourse;
 }
 
@@ -183,12 +194,14 @@ export async function deleteCoursePack(coursePackId: string) {
   });
 }
 
-/** 「修改课程」表单预填数据：课程包元信息（含 video）+ 句子（含 startTime/endTime） */
+/** 「修改课程」表单预填数据：课程包元信息（含 video / category）+ 句子（含 startTime/endTime） */
 export interface CoursePackEditData {
   title: string;
   description: string;
   cover: string;
   video: string;
+  /** 旧后端可能不返回，表单按非音乐预填 */
+  category?: CourseCategory;
   statements: CreateCoursePackStatement[];
 }
 
