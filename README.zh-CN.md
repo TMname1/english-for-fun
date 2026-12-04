@@ -70,7 +70,7 @@ pnpm dev:all
 **可选功能**：
 
 - 「导入视频」流水线需要阿里云百炼 Key（`FORGE_ASR_API_KEY` / `FORGE_LLM_API_KEY`），变量逐项见 [本地开发环境变量](./docs/env/README.env.dev.md)。
-- 本地 Langfuse 面板随 `pnpm docker:start` 一起启动：<http://localhost:3002>（`dev@local.test` / `langfuse1234`）。
+- 追踪是可选项，直接写云端 Langfuse：`apps/api/.env` 里填 `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`，`LANGFUSE_BASE_URL` 保持 `https://cloud.langfuse.com`。原先随 compose 起的本地 Langfuse 栈已删除，3002 面板不再存在。
 - 停服务：`pnpm docker:stop`；删容器但保留数据卷：`pnpm docker:down`。
 
 ## ☁️ 线上部署
