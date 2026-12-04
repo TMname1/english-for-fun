@@ -73,15 +73,11 @@ web_modules/
 .yarn-integrity
 
 # dotenv environment variable files
-.env
-.env.test
-.env.prod
-.env*.bak
-.env*.bak-*
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
+# 白名单模式：默认忽略全部 .env*，只放行示例模板（*.example）。
+# 用黑名单逐个列 .env、.env.prod……漏一个变体就是一次泄露。
+.env*
+!.env.example
+!.env.*.example
 
 # parcel-bundler cache (https://parceljs.org/)
 .cache

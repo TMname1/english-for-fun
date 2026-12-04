@@ -35,7 +35,10 @@
     "test:ci": "pnpm -F api test && pnpm -F client test:ci",
     "changelog": "conventional-changelog -p angular -i CHANGELOG.md -s",
     "release": "tsx --env-file=.env scripts/release.ts",
-    "review": "code-review-graph update"
+    "review": "code-review-graph update",
+    "secrets:scan": "gitleaks dir . --config .gitleaks.toml --redact --verbose",
+    "secrets:staged": "gitleaks git --staged --config .gitleaks.toml --redact --verbose",
+    "secrets:history": "gitleaks git . --config .gitleaks.toml --redact --verbose"
   },
   "keywords": [],
   "author": "",

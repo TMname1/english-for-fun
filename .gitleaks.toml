@@ -1,0 +1,110 @@
+# gitleaks 配置：防止密钥进入 git。
+#
+# 用法：
+#   本地提交前 → scripts/secrets-guard.mjs 自动调用（见 .simple-git-hooks.js）
+#   CI         → .github/workflows/secrets.yml
+#   手动全量   → gitleaks dir . -c .gitleaks.toml --redact
+#
+# 设计原则：只加"确定性高、误报低"的规则。宁可漏掉可疑值靠人工 review，
+# 也不要天天误报——狼来了的规则最终会被 --no-verify 绕过。
+#
+# 注意：gitleaks >= 8.19 的 allowlist 必须写成 [[allowlists]]，
+# 旧的顶层 [allowlist] 会被静默忽略（踩过这个坑）。
+
+title = "earthworm secrets policy"
+
+# 继承内置规则集（AWS / GCP / GitHub token / 通用高熵串等）
+[extend]
+useDefault = true
+
+# ---------------------------------------------------------------------------
+# 自定义规则：本项目实际使用、但内置规则覆盖不足的云服务
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "aliyun-access-key-id"
+description = "阿里云 AccessKey ID（LTAI 开头，泄露即可调用 OSS/ECS/ACR）"
+regex = '''\bLTAI[0-9A-Za-z]{12,24}\b'''
+keywords = ["LTAI"]
+
+[[rules]]
+id = "aliyun-acr-instance"
+description = "阿里云 ACR 个人版实例专属域名（泄露即暴露具体仓库地址）"
+regex = '''crpi-[a-z0-9]{10,20}\.cn-[a-z-]+\.personal\.cr\.aliyuncs\.com'''
+keywords = ["crpi-"]
+
+[[rules]]
+id = "tencent-cloud-secret-id"
+description = "腾讯云 SecretId"
+regex = '''\bAKID[0-9A-Za-z]{13,40}\b'''
+keywords = ["AKID"]
+
+[[rules]]
+id = "langfuse-api-key"
+description = "Langfuse API Key（真实 UUID 格式；占位符 pk-lf-xxxx 不会命中）"
+regex = '''\b[ps]k-lf-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'''
+keywords = ["pk-lf-", "sk-lf-"]
+
+[[rules]]
+id = "database-url-with-credentials"
+description = "连接串里带明文密码"
+regex = '''\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s/@]+:[^@\s/]{6,}@'''
+keywords = ["://"]
+
+[[rules]]
+id = "private-key-block"
+description = "私钥文件内容"
+regex = '''-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----'''
+
+# ---------------------------------------------------------------------------
+# 白名单
+# ---------------------------------------------------------------------------
+
+# 全局：占位符、模板变量、本地回环、说明性中文
+[[allowlists]]
+description = "占位符模板与本地回环地址"
+paths = [
+  '''node_modules''',
+  '''pnpm-lock\.yaml''',
+  '''\.gitleaks\.toml''',
+  '''\.code-review-graph''',
+]
+regexes = [
+  '''x{6,}''',                       # crpi-xxxxxxxx / pk-lf-xxxxxxxx
+  '''<[^>\n]{2,}>''',                # <region> / <命名空间>
+  '''(?i)your[-_ ]?[a-z]*''',        # your-key-id
+  '''(?i)example\.com''',
+  '''(?i)placeholder''',
+  '''(?i)change[-_]?me''',
+  '''(?i)localhost''',               # 本地开发连接串
+  '''127\.0\.0\.1''',
+  '''\p{Han}''',                     # 含中文的说明性值，如「你的阿里云子账号AK」
+]
+
+# 本地开发 / CI 的测试连接串：密码是字面量 password，属占位。
+# 注意：这里按 secret 片段匹配（默认行为）。8.30 的 regexTarget = "match"
+# 在 dir 模式下未按预期生效，因此不依赖它——真实密码不可能恰好是 password。
+[[allowlists]]
+description = "占位密码 password 的连接串"
+targetRules = ["database-url-with-credentials"]
+regexes = [
+  '''(?i):password($|@|\?)''',
+]
+
+# 测试夹具里的弱口令，不构成真实风险
+[[allowlists]]
+description = "测试用弱口令"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''(?i)^(test|password|secret|admin)[-_\w]{0,12}$''',
+]
+
+# CI 文件里显式声明的测试固定值（ci.yml 内有注释说明非生产密钥）
+[[allowlists]]
+description = "CI 测试固定值"
+targetRules = ["generic-api-key"]
+paths = ['''\.github/workflows/ci\.yml''']
+regexes = [
+  '''sjldk92#sd903mnc''',
+  '''test-password''',
+]
