@@ -108,3 +108,26 @@ regexes = [
   '''sjldk92#sd903mnc''',
   '''test-password''',
 ]
+
+# ---------------------------------------------------------------------------
+# 按「值」精确放行：只放过这几个字面量，不影响同规则对真实密钥的检出
+# ---------------------------------------------------------------------------
+
+# 文档里曾写的本地自托管 Langfuse 初始化 key（LANGFUSE_INIT_PROJECT_* 的固定默认值）。
+# 熵仅 ~1.2（全重复数字），非真实凭证；栈已下线，此处保留纯为防御性放行。
+[[allowlists]]
+description = "Langfuse 本地栈固定占位 key（非真实凭证）"
+targetRules = ["langfuse-api-key"]
+regexes = [
+  '''pk-lf-1{8}-1{4}-1{4}-1{4}-1{12}''',
+  '''sk-lf-2{8}-2{4}-2{4}-2{4}-2{12}''',
+]
+
+# auth e2e 里手工伪造的 JWT：payload 是 {"u":"admin"} 的 base64，签名段是字面量
+# forged-signature，用于断言「篡改 cookie → 401」，不含任何可用凭证。
+[[allowlists]]
+description = "auth e2e 的伪造 JWT 夹具"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''eyJ1IjoiYWRtaW4ifQ\.forged-signature''',
+]
