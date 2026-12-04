@@ -2,8 +2,8 @@
 
 前端是 Nuxt 3 纯静态 SPA（`ssr: false`），构建产物为 `apps/client/.output/public`，通过 Wrangler CLI 直传部署到 Cloudflare Pages。
 
-- 线上地址：`https://你的域名`（CF Pages 项目名 `english-for-fun`，临时地址形如 `<项目名>-<账号hash>.pages.dev`）
-- 后端 API：`https://api.你的域名`（Cloudflare Tunnel → 阿里云服务器 `localhost:3001`，后端部署见 `README.env.prod.md`，不在本文范围）
+- 线上地址：`https://englishforfun.example.com`（CF Pages 项目名 `english-for-fun`，临时地址形如 `<项目名>-<账号hash>.pages.dev`）
+- 后端 API：`https://api.example.com`（Cloudflare Tunnel → 阿里云服务器 `localhost:3001`，后端部署见 `README.backend.md`，不在本文范围）
 
 ## 前置条件
 
@@ -12,7 +12,7 @@
 | Node.js         | **20.x**（仓库 `.node-version` 为 20.12.2） | Node 22+ 会导致构建失败，见下方"常见问题" |
 | pnpm            | 9.x                                         | `packageManager` 已锁定                   |
 | Wrangler        | 已装（根 devDependency）                    | 首次需 `pnpm wrangler login` 浏览器授权   |
-| Cloudflare 账号 | 拥有 `你的域名` 域名                        | 域名 DNS 托管在 CF                        |
+| Cloudflare 账号 | 拥有 `example.com` 域名                     | 域名 DNS 托管在 CF                        |
 
 ### 系统 Node 版本不符时（临时方案）
 
@@ -43,10 +43,11 @@ pnpm install
 创建 `apps/client/.env.prod`（已 gitignore，不入库）：
 
 ```bash
-API_BASE="https://api.你的域名"
+API_BASE="https://api.example.com"
 ```
 
 `generate` 脚本通过 `--dotenv .env.prod` 读取它，构建时注入 `runtimeConfig.public.apiBase`。
+**这个地址是绝对 URL、与前端自身域名无关**，所以换前端域名（如加 `englishforfun.example.com`）不需要改它、也不需要重新构建。
 可选：`ALLOW_FORGE="0"` 关闭"导入视频"入口（默认开启）。
 
 ### 3. 登录 Wrangler（仅首次）
@@ -75,29 +76,47 @@ pnpm wrangler pages project create english-for-fun --production-branch main
 
 ### 5. 绑定自定义域名（仅首次）
 
-CF 面板 → Workers & Pages → `english-for-fun` → Custom domains → Set up a custom domain → 填 `你的域名` → 激活。域名已在 CF 托管，DNS 记录自动创建。
+CF 面板 → Workers & Pages → `english-for-fun` → Custom domains → Set up a custom domain → 填 `englishforfun.example.com` → 激活。域名已在 CF 托管，DNS 记录自动创建（`englishforfun` CNAME → `english-for-fun.pages.dev`，Proxied）。
+
+**一个 Pages 项目可以绑多个自定义域名**，所以换域名期间新旧域名可以同时在线，不需要重新部署：
+
+1. 先加新域名 `englishforfun.example.com`，等状态变 Active（一级子域已被 `*.example.com` 泛证书覆盖，通常几十秒）；
+2. 用新域名完整验证登录、上传、播放、深链刷新；
+3. **确认无问题并观察一段时间后**，再在 Custom domains 里 Remove 旧的 `example.com`（根域名要腾给别的用途时）。
+
+⚠️ 顺序不能反：新域名没验证通过就解绑根域名 = 站点直接下线。解绑后 Pages 托管的 `@` 记录会自动删除，
+但 `@` 上的 MX / TXT（SPF、DKIM、DMARC）等邮件记录不受影响、不要一起删。
+
+> 注意：前端产物里的 API 地址来自 `apps/client/.env.prod` 的 `API_BASE`（绝对地址 `https://api.example.com`），
+> 与前端自身域名无关，**换前端域名不需要重新构建或重新部署**。切换期间"前端没动"本身就是最好的回滚保障。
 
 ## 后端配合（前端登录依赖）
 
-前端与 API 跨站，登录 Cookie 需要后端满足两个条件（代码已改好，需部署到服务器）：
+前端与 API 是「同站不同源」（`englishforfun.example.com` 与 `api.example.com` 同属 `example.com`），登录 Cookie 需要后端满足两个条件（代码已改好，需部署到服务器）：
 
-1. `apps/api/src/main.ts` CORS 白名单包含 `https://你的域名`；
+1. `apps/api/src/main.ts` 的 CORS 放行清单包含 `https://englishforfun.example.com`（内置兜底已含；追加域名用环境变量 `CORS_ORIGINS`，改 env 即可，不必重建镜像）；
 2. `apps/api/src/auth/auth.service.ts` 在 `NODE_ENV=prod` 时 Cookie 为 `SameSite=None; Secure`。
+
+> Cookie 是 `api.example.com` 的 host-only（未设 `domain`），挂在 API 域上，与前端域名无关 —— 换前端域名不会让老用户掉登录。
+> 但 `CORS_ORIGINS` 改完必须 `docker compose up -d --force-recreate api` 或用 `pnpm deploy:serve`，`restart` 不会重读 env_file。
 
 后端 HTTPS 由 Cloudflare Tunnel 提供（首次配置）：
 
 1. CF 面板 → Zero Trust → Networks → Tunnels → Create a tunnel（Cloudflared），命名 `earthworm-api`；
 2. 复制面板给出的安装命令（含 token），在阿里云服务器执行；
-3. 为该 Tunnel 添加 Public hostname：`api.你的域名` → Service `http://localhost:3001`；
+3. 为该 Tunnel 添加 Public hostname：`api.example.com` → Service `http://localhost:3001`；
 4. CF 自动创建 DNS 记录并签发 HTTPS 证书。阿里云安全组无需开放 3001。
+
+> 同一个 Tunnel 可以挂多条 Public hostname（例如 `todo.example.com` → `http://localhost:8000`），
+> 供同机其它项目复用，**cloudflared 不用重启、不用重装**，配置由 Cloudflare 边缘下发、秒级生效。
 
 ## 验证清单
 
-1. 服务器执行 `curl https://api.你的域名/auth/me` → 返回 401 JSON（Tunnel 链路通）；
-2. 打开 `https://你的域名` → 页面正常加载；
-3. 登录成功，DevTools 中 `auth_token` Cookie 带 `SameSite=None; Secure`，后续请求携带 Cookie；
+1. 服务器执行 `curl https://api.example.com/auth/me` → 返回 401 JSON（Tunnel 链路通）；
+2. 打开 `https://englishforfun.example.com` → 页面正常加载；
+3. 登录成功，DevTools 中 `auth_token` Cookie 带 `SameSite=None; Secure`（Domain 显示 `api.example.com`），后续请求携带 Cookie；
 4. 深链刷新（如 `/course-pack/xxx`）页面正常渲染（由 Pages 原生 `404.html` 兜底；HTTP 状态码是 404 属预期，纯 SPA 无 SSR 不影响使用）；
-5. 课程学习、每日一句、B 站扫码登录状态接口正常；媒体走 OSS 预签名 URL 直连，与本次部署无关。
+5. 课程学习、每日一句、B 站扫码登录状态接口正常；媒体走 OSS 预签名 URL 直连（OSS 桶 CORS 来源需含新域名，见 `README.env.prod.md`）。
 
 ## 常见问题
 
@@ -108,10 +127,15 @@ nitropack 2.9.6 预渲染器在 Windows 上的已知问题（nuxt/nuxt#26943）�
 先确认 Node 版本是 20.x（`node -v`）。Node 22+ 与 Nuxt 3.12 工具链不兼容。
 
 **本机打不开 pages.dev / 部署后 curl 超时**
-大陆网络访问 `pages.dev` 常被阻断，不代表部署失败。用 `pnpm wrangler pages deployment list --project-name english-for-fun` 确认部署状态，浏览器验证走自定义域名 `你的域名`。CF 免费套餐在大陆速度一般，面向大陆用户请实测。
+大陆网络访问 `pages.dev` 常被阻断，不代表部署失败。用 `pnpm wrangler pages deployment list --project-name english-for-fun` 确认部署状态，浏览器验证走自定义域名 `englishforfun.example.com`。CF 免费套餐在大陆速度一般，面向大陆用户请实测。
 
 **登录后一直跳回 /login**
-按顺序检查：后端是否 HTTPS（Tunnel 是否生效）→ 后端代码是否包含 CORS/Cookie 改动并重启 → DevTools 里 Cookie 是否被浏览器拒收（缺 `Secure` 或 `SameSite=None`）。
+按顺序检查：后端是否 HTTPS（Tunnel 是否生效）→ 后端代码是否包含 CORS/Cookie 改动并**重建容器**（`up -d --force-recreate api`，`restart` 不重读 env_file）→ DevTools 里 Cookie 是否被浏览器拒收（缺 `Secure` 或 `SameSite=None`）。
+
+**浏览器控制台报 CORS 错误（`No 'Access-Control-Allow-Origin' header`）**
+先确认服务端到底放行了什么：`curl -i -X OPTIONS https://api.example.com/auth/login -H "Origin: https://englishforfun.example.com" -H "Access-Control-Request-Method: POST"`。
+返回里有 `access-control-allow-origin` 说明服务端没问题（浏览器缓存/多标签影响）；没有则是该 Origin 不在放行清单 ——
+查 `CORS_ORIGINS` 是否写对（含协议、不带路径、**不能用子域通配符**），以及容器是否真的重建了。启动日志会打印实际放行清单，`docker compose logs api | grep CORS` 可直接核对。
 
 **站点报 `ERR_TOO_MANY_REDIRECTS`（重定向次数过多）**
 

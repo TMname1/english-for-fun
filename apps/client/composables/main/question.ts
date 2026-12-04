@@ -2,6 +2,9 @@ import type { WatchStopHandle } from "vue";
 
 import { nextTick, reactive, ref, watchEffect } from "vue";
 
+import type { DiffSegment } from "./wordDiff";
+import { buildWordDiff } from "./wordDiff";
+
 interface Word {
   text: string;
   isActive: boolean;
@@ -11,6 +14,11 @@ interface Word {
   start: number;
   position: number;
   id: number;
+  /**
+   * 答错时按字母算出的「纠正后的样子」，null 表示当前不展示 diff。
+   * 用户开始重打这个词时会清空，恢复成普通输入展示。
+   */
+  diff: DiffSegment[] | null;
 }
 
 interface InputOptions {
@@ -55,6 +63,7 @@ export function resetQuestionInput() {
     word.userInput = "";
     word.incorrect = false;
     word.isActive = false;
+    word.diff = null;
   });
   if (userInputWords[0]) {
     userInputWords[0].isActive = true;
@@ -95,6 +104,7 @@ export function useInput({
       end: 0,
       position: 0,
       id,
+      diff: null,
     } as Word);
   }
 
@@ -177,12 +187,14 @@ export function useInput({
   function markIncorrectWord() {
     userInputWords.forEach((word, index) => {
       formatLastWordUserInput(word, index);
-      const formattedWord = formatInputText(word.userInput);
 
-      if (formattedWord !== word.text.toLocaleLowerCase()) {
+      if (formatInputText(word.userInput) !== word.text.toLocaleLowerCase()) {
         word.incorrect = true;
+        // 答错时算好逐字母的纠正结果，UI 直接按 this.diff 渲染
+        word.diff = buildWordDiff(normalizeWordText(word.text), normalizeWordText(word.userInput));
       } else {
         word.incorrect = false;
+        word.diff = null;
       }
     });
   }
@@ -211,6 +223,11 @@ export function useInput({
     return word.toLocaleLowerCase().replace(/‘|’|“|"|”/g, "'");
   }
 
+  // 与 formatInputText 相同的字符归一化，但保留原本的大小写，用于 diff 展示
+  function normalizeWordText(word: string) {
+    return word.replace(/‘|’|“|"|”/g, "'");
+  }
+
   // 当前编辑的单词是否为最后一个错误单词
   function isLastIncorrectWord() {
     return !findNextIncorrectWordNew();
@@ -221,6 +238,8 @@ export function useInput({
   }
 
   async function clearNextIncorrectWord(word: Word) {
+    // 开始对这个词重打，收起它的 diff，恢复普通输入展示
+    word.diff = null;
     word.userInput = "";
     currentEditWord = word;
 
@@ -247,9 +266,17 @@ export function useInput({
     }
   }
 
+  function clearAllWordDiff() {
+    userInputWords.forEach((word) => {
+      word.diff = null;
+    });
+  }
+
   async function fixFirstIncorrectWord() {
     if (mode.value === Mode.Fix) {
       mode.value = Mode.Fix_Input;
+      // 只要按下一个键开始重打，所有错词的 diff 一起收起，不让残留的纠正提示干扰
+      clearAllWordDiff();
 
       await clearNextIncorrectWord(getFirstIncorrectWord()!);
     }

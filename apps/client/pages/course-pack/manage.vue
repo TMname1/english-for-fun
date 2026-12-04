@@ -35,6 +35,21 @@
               v-model="packForm.cover"
               placeholder="封面图片 URL（可选）"
             />
+            <div class="flex items-center gap-4 text-sm">
+              <span class="font-medium">分类</span>
+              <label
+                v-for="option in COURSE_CATEGORY_OPTIONS"
+                :key="option.value"
+                class="flex items-center gap-1.5"
+              >
+                <input
+                  v-model="packForm.category"
+                  type="radio"
+                  :value="option.value"
+                />
+                <span>{{ option.label }}</span>
+              </label>
+            </div>
           </div>
 
           <div class="flex flex-col gap-2 rounded-lg border p-3 dark:border-gray-700">
@@ -210,6 +225,21 @@
                       v-model="editPackForm.cover"
                       placeholder="封面图片 URL（可选）"
                     />
+                    <div class="flex items-center gap-4 text-sm">
+                      <span class="font-medium">分类</span>
+                      <label
+                        v-for="option in COURSE_CATEGORY_OPTIONS"
+                        :key="option.value"
+                        class="flex items-center gap-1.5"
+                      >
+                        <input
+                          v-model="editPackForm.category"
+                          type="radio"
+                          :value="option.value"
+                        />
+                        <span>{{ option.label }}</span>
+                      </label>
+                    </div>
                   </div>
                   <div class="flex flex-col gap-2 rounded-lg border p-3 dark:border-gray-700">
                     <div class="flex items-center justify-between gap-3">
@@ -370,6 +400,7 @@ import {
 } from "~/api/course-pack";
 import StatementListEditor from "~/components/course-pack/StatementListEditor.vue";
 import { useCoursePackStore } from "~/store/coursePack";
+import { COURSE_CATEGORY_OPTIONS, DEFAULT_COURSE_CATEGORY } from "~/utils/courseCategory";
 import {
   buildCreateCoursePackPayload,
   createEmptyCourse,
@@ -388,10 +419,16 @@ const activeTab = ref(0);
 const tabDescription = computed(() => {
   if (activeTab.value === 0) return "创建一个新的课程包。";
   if (activeTab.value === 1) return "删除已有的课程包。";
-  return "修改已有课程包的标题、描述、封面与句子。";
+  return "修改已有课程包的标题、描述、封面、分类与句子。";
 });
 
-const packForm = ref({ title: "", description: "", cover: "", video: "" });
+const packForm = ref({
+  title: "",
+  description: "",
+  cover: "",
+  video: "",
+  category: DEFAULT_COURSE_CATEGORY,
+});
 const courseForm = ref(createEmptyCourse());
 const isSubmitting = ref(false);
 const errorMessage = ref("");
@@ -403,7 +440,13 @@ const isDeleting = ref(false);
 
 // 「修改课程」：列表内展开编辑，一次只编辑一个课程包
 const editingPackId = ref<string | null>(null);
-const editPackForm = ref({ title: "", description: "", cover: "", video: "" });
+const editPackForm = ref({
+  title: "",
+  description: "",
+  cover: "",
+  video: "",
+  category: DEFAULT_COURSE_CATEGORY,
+});
 const editStatements = ref<CreateCoursePackStatement[]>([]);
 const isLoadingEdit = ref(false);
 const isEditSubmitting = ref(false);
@@ -608,6 +651,7 @@ async function toggleEdit(pack: CoursePacksItem) {
       description: data.description,
       cover: data.cover,
       video: data.video ?? "",
+      category: data.category ?? DEFAULT_COURSE_CATEGORY,
     };
     editStatements.value = data.statements;
   } catch (error: unknown) {
@@ -653,6 +697,10 @@ async function saveEdit() {
     await updateCoursePack(coursePackId, result.payload);
     toast.success("课程包已更新");
     editingPackId.value = null;
+    // 详情页对同一 id 有缓存（setupCoursePack 直接 return），清掉后才会显示新的分类
+    if (coursePackStore.currentCoursePack?.id === coursePackId) {
+      coursePackStore.currentCoursePack = undefined;
+    }
     await coursePackStore.setupCoursePacks();
   } catch (error: unknown) {
     // HTTP 错误提示已由 HttpErrorProvider 统一处理，这里补充表单上下文

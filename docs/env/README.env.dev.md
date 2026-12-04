@@ -190,9 +190,9 @@ API_BASE="http://localhost:3001"
 | `LANGSMITH_TRACING`            | 否   | `false`                           | 设为 `true` 才把图的节点/LLM 调用上报到 LangSmith（需要 `LANGSMITH_API_KEY`）；只在本机调图时不用开。                   |
 | `LANGSMITH_ENDPOINT`           | 否   | `https://api.smith.langchain.com` | LangSmith 域名；EU 区改成 `https://eu.api.smith.langchain.com`。                                                        |
 | `LANGSMITH_API_KEY`            | 否   | 空                                | 上报 tracing / 用 Studio 时填。                                                                                         |
-| `LANGFUSE_BASE_URL`            | 否   | `https://cloud.langfuse.com`      | 本地自托管填 `http://localhost:3002`（见下）。                                                                          |
+| `LANGFUSE_BASE_URL`            | 否   | `https://cloud.langfuse.com`      | 本地自托管栈已下线，统一用云端；要指到别的实例再改这个值。                                                              |
 | `LANGFUSE_PUBLIC_KEY`          | 否   | 空                                | 与 `LANGFUSE_SECRET_KEY` **同时**有值才启用；任一为空则整条追踪自动关闭（fail-open）。                                  |
-| `LANGFUSE_SECRET_KEY`          | 否   | 空                                | 同上。本地自托管栈起好后用 `LANGFUSE_INIT_PROJECT_*` 的默认值。                                                         |
+| `LANGFUSE_SECRET_KEY`          | 否   | 空                                | 同上。值取自 Langfuse 项目设置（或 `apps/api/.env`），不要提交进仓库。                                                  |
 | `LANGFUSE_TRACING`             | 否   | `1`                               | 设 `0` 强制关闭（排障时排除追踪干扰）。                                                                                 |
 | `LANGFUSE_TRACING_ENVIRONMENT` | 否   | `development`                     | Langfuse 里的 environment 标签，用来区分本地/线上。                                                                     |
 | `LANGFUSE_PROMPTS`             | 否   | `1`                               | 是否从 Langfuse 拉提示词；`0` 只关提示词托管，不影响追踪。                                                              |
@@ -209,18 +209,20 @@ API_BASE="http://localhost:3001"
 渲染是 Mustache：**未提供的变量会变成空串**。版本缺失或为 0 时 Langfuse 关联不到观测，
 prompt 详情页的 **Number of Observations 会一直是 0** —— 这是最常见的“计数为空”原因。
 
-**Langfuse（追踪 LangGraph 图、节点与每次 LLM 调用）**：本地自托管栈已并入根 `docker-compose.yml`，
-和 db/minio 一起由 `pnpm docker:start` 拉起，不单独挂 profile：
+**Langfuse（追踪 LangGraph 图、节点与每次 LLM 调用）**：**本地自托管栈已下线**——早先跟着
+`docker-compose.yml` 起的 `langfuse-web/worker/clickhouse/redis/postgres/minio` 连同镜像都删了，
+`pnpm docker:start` 现在只拉 `db` / `testdb` / `minio`，`localhost:3002` 打不开是预期行为。
+
+要本地看 trace，就在 `apps/api/.env` 里填云端那套：
 
 ```bash
-pnpm docker:start   # 起 db/minio + langfuse-web/worker/clickhouse/redis/postgres/minio
-pnpm docker:stop    # 停
-pnpm docker:down    # 删容器（数据卷保留）
+LANGFUSE_TRACING=1
+LANGFUSE_BASE_URL=https://cloud.langfuse.com
+LANGFUSE_PUBLIC_KEY=pk-lf-...   # 取自 Langfuse 项目设置
+LANGFUSE_SECRET_KEY=sk-lf-...
 ```
 
-界面 `http://localhost:3002`（默认 `dev@local.test` / `langfuse1234`）。端口是特意错开的：3000 留给
-Nuxt dev，8124/9095/9096/6380/5454 避开 dev 的 minio 与 db。首次启动 ClickHouse 要 1-2 分钟。
-`apps/api/.env.example` 里的 `LANGFUSE_PUBLIC_KEY` / `SECRET_KEY` 就是 compose 预置的那对，直接可用。
+两个 key 任一留空 → 整条追踪链路自动关闭（fail-open，不影响流水线）。
 
 本地只想调 forge 的图（不需要 DB、OSS 和整个 Nest）：根目录 `pnpm dev:langsmith` 起 LangGraph Studio
 （图 API `:2024`，Studio 链接见启动横幅），入口与 Input 示例见 `apps/api/src/forge/core/README.md` §8.2。

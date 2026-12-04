@@ -135,14 +135,16 @@ export const config = {
   checkpointKeep: envInt("FORGE_GRAPH_CHECKPOINT_KEEP", 8),
 
   /**
-   * Langfuse 追踪：本地自托管（http://localhost:3002）或 Langfuse Cloud。
+   * Langfuse 追踪：默认直连 Langfuse Cloud 的 JP 区域项目
+   * （与线上 deploy/.env.prod 同一个项目；dev 用 environment 区分 trace）。
+   * 默认值必须与团队实际区域一致：写错区域会 401 静默丢 trace（fail-open 不报错）。
    * PUBLIC/SECRET 任一为空则整条追踪链路自动禁用（fail-open，不影响流水线）。
    * LANGFUSE_TRACING=0 可强制关闭，用于排障时排除追踪干扰。
    */
   langfuseEnabled: env("LANGFUSE_TRACING", "1") !== "0",
   langfusePublicKey: env("LANGFUSE_PUBLIC_KEY", ""),
   langfuseSecretKey: env("LANGFUSE_SECRET_KEY", ""),
-  langfuseBaseUrl: env("LANGFUSE_BASE_URL", "https://cloud.langfuse.com"),
+  langfuseBaseUrl: env("LANGFUSE_BASE_URL", "https://jp.cloud.langfuse.com"),
   /** 环境标识（Langfuse 里按 environment 过滤） */
   langfuseEnvironment: env("LANGFUSE_TRACING_ENVIRONMENT", "development"),
 

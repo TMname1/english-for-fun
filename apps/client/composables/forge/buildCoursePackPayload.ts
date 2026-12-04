@@ -10,6 +10,8 @@ export function buildCoursePackPayload(j: ForgeJobView): CreateCoursePackPayload
     description: (data.description || j.description || "").trim(),
     cover: data.cover ?? "",
     video: j.videoKey || undefined,
+    // 分类只是标签：任务里仍是 forge 的 type，入库时映射成课程分类
+    category: j.type === "music" ? "music" : "non-music",
     courses: {
       title: data.courses?.title ?? data.title ?? j.title,
       description: data.courses?.description ?? "",

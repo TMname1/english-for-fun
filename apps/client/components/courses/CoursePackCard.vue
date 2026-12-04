@@ -4,7 +4,16 @@
     @click="$emit('cardClick', coursePack)"
   >
     <div class="card-body">
-      <h2 class="card-title truncate">{{ coursePack.title }}</h2>
+      <div class="flex items-start justify-between gap-2">
+        <h2 class="card-title truncate">{{ coursePack.title }}</h2>
+        <span
+          v-if="coursePack.category"
+          class="badge badge-sm shrink-0"
+          :class="coursePack.category === 'music' ? 'badge-secondary' : 'badge-ghost'"
+        >
+          {{ courseCategoryLabel(coursePack.category) }}
+        </span>
+      </div>
       <p
         class="description-text"
         :title="coursePack.description"
@@ -17,11 +26,16 @@
 </template>
 
 <script setup lang="ts">
+import type { CourseCategory } from "~/types";
+import { courseCategoryLabel } from "~/utils/courseCategory";
+
 interface Props {
   coursePack: {
     id: string;
     title: string;
     description: string;
+    /** 可选：不传则不显示分类角标 */
+    category?: CourseCategory;
   };
 }
 

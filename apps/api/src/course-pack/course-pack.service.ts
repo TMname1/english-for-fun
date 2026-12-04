@@ -244,6 +244,7 @@ export class CoursePackService {
       description: pack.description ?? "",
       cover: pack.cover ?? "",
       video: pack.video ?? "",
+      category: pack.category,
       mediaKind: mediaKindOf(pack.video),
       statements: rows.map((row) => ({
         english: row.english,
@@ -275,6 +276,7 @@ export class CoursePackService {
       description: coursePackInfo.description ?? "",
       cover: coursePackInfo.cover ?? "",
       video: coursePackInfo.video ?? "",
+      category: typeof coursePackInfo.category === "string" ? coursePackInfo.category : undefined,
       courses: {
         title: coursePackInfo.courses.title,
         description: coursePackInfo.courses.description ?? "",
@@ -351,6 +353,9 @@ export class CoursePackService {
       description: updateCoursePackDto.description ?? "",
       cover: updateCoursePackDto.cover ?? "",
       video: updateCoursePackDto.video,
+      // 不传/传 null 都视为「保持原值」：学习页改句子、删句子走的 PATCH 不带分类
+      category:
+        typeof updateCoursePackDto.category === "string" ? updateCoursePackDto.category : undefined,
       courses: {
         title: updateCoursePackDto.courses.title,
         description: updateCoursePackDto.courses.description ?? "",

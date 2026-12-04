@@ -4,6 +4,8 @@
 
 > 用「连词成句」的打字游戏学英语：把课程视频切成一句一句话，用键盘把中文敲成英文（或听写），边打边听原声。
 
+本项目源自原项目 [cuixueshe/earthworm](https://github.com/cuixueshe/earthworm)，在此基础上二次开发。
+
 ## ✨ 它能做什么
 
 - **打字式学习游戏**：中译英（默认）与听写两种模式，自绘逐字符输入框 + 打字音效，每句分 Question / Answer 两阶段，实时判分。
@@ -56,6 +58,9 @@ pnpm dev:serve
 
 # 7. 另开一个终端启动前端 http://localhost:3000
 pnpm dev:client
+
+# (6+7). 或者一个终端同时启动前后端服务
+pnpm dev:all
 ```
 
 浏览器打开 <http://localhost:3000>，用 `apps/api/.env` 里的 `AUTH_TFGZSDVU` / `AUTH_PASSWORD` 登录。
@@ -65,7 +70,7 @@ pnpm dev:client
 **可选功能**：
 
 - 「导入视频」流水线需要阿里云百炼 Key（`FORGE_ASR_API_KEY` / `FORGE_LLM_API_KEY`），变量逐项见 [本地开发环境变量](./docs/env/README.env.dev.md)。
-- 本地 Langfuse 面板随 `pnpm docker:start` 一起启动：<http://localhost:3002>（`dev@local.test` / `langfuse1234`）。
+- 追踪是可选项，直接写云端 Langfuse：`apps/api/.env` 里填 `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY`，`LANGFUSE_BASE_URL` 保持 `https://cloud.langfuse.com`。原先随 compose 起的本地 Langfuse 栈已删除，3002 面板不再存在。
 - 停服务：`pnpm docker:stop`；删容器但保留数据卷：`pnpm docker:down`。
 
 ## ☁️ 线上部署
@@ -73,7 +78,7 @@ pnpm dev:client
 线上是「静态前端 + 单机后端」的组合，媒体文件不进服务器：
 
 ```
-浏览器 → Cloudflare Pages（Nuxt 静态产物）
+浏览器 → Cloudflare Pages（Nuxt 静态产物，<你的前端域名>）
        → https://api.<你的域名>（Cloudflare 自动签证书）
        → Cloudflare Tunnel（只要求服务器出站，无需开入站端口）
        → ECS 上的 api 容器（NestJS :3001）+ Postgres 容器

@@ -9,9 +9,18 @@
           v-if="isWord(w)"
           class="h-[4rem] rounded-[2px] border-b-2 border-solid text-[3em] leading-none transition-all"
           :class="getWordsClassNames(i)"
-          :style="{ minWidth: `${inputWidth(w)}ch` }"
+          :style="{ minWidth: `${inputWidth(i)}ch` }"
         >
-          {{ findWordById(i)!.userInput }}
+          <template v-if="findWordById(i)!.diff">
+            <!-- 答错后展示「纠正后的样子」：多打的划红线，少打的补绿字 -->
+            <span
+              v-for="(segment, segmentIndex) in findWordById(i)!.diff"
+              :key="segmentIndex"
+              :class="getDiffSegmentClassNames(segment.type)"
+              >{{ segment.text }}</span
+            >
+          </template>
+          <template v-else>{{ findWordById(i)!.userInput }}</template>
         </div>
         <div
           v-else
@@ -66,6 +75,7 @@
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 
+import type { DiffSegment } from "~/composables/main/wordDiff";
 import { courseTimer } from "~/composables/courses/courseTimer";
 import { useAnswerTip } from "~/composables/main/answerTip";
 import { useCurrentStatementEnglishSound } from "~/composables/main/englishSound";
@@ -153,6 +163,14 @@ function getWordsClassNames(index: number) {
 
   // 当前单词错误 且 聚焦
   if (word.incorrect && focusing.value) {
+    // 逐字母 diff 展示时，字母颜色由每个片段自己决定，
+    // 容器只保留红色下划线（和抖动），否则同一个词里正确的字母也会被染红
+    if (word.diff) {
+      return `text-[#20202099] dark:text-gray-300 border-b-red-500 ${
+        isFixMode() && "animate-shake"
+      }`;
+    }
+
     // Fix 修复模式添加动画
     return `text-red-500 border-b-red-500 ${isFixMode() && "animate-shake"}`;
   }
@@ -161,14 +179,33 @@ function getWordsClassNames(index: number) {
   return "text-[#20202099] border-b-gray-300 dark:text-gray-300 dark:border-b-gray-400";
 }
 
+function getDiffSegmentClassNames(type: DiffSegment["type"]) {
+  // 少打的字母：绿色补上
+  if (type === "missing") {
+    return "text-emerald-500 dark:text-emerald-400";
+  }
+
+  // 多打的字母：红色划掉
+  if (type === "extra") {
+    return "text-red-500 dark:text-red-400 line-through decoration-2";
+  }
+
+  // 打对的字母：跟随容器颜色
+  return "";
+}
+
 // 输入宽度
-function inputWidth(word: string) {
+function inputWidth(index: number) {
   if (!isShowWordsWidth()) {
     // 不显示对应单词宽度，默认 4 字符宽度
     return 4;
   }
 
-  return getWordWidth(word);
+  const word = findWordById(index)!;
+  // 展开 diff 后字符数会比正确单词更多（含划掉的多打字母），按实际渲染内容算宽度
+  const renderedText = word.diff ? word.diff.map((segment) => segment.text).join("") : word.text;
+
+  return getWordWidth(renderedText);
 }
 
 // // 中文输入会导致先触发 handleKeydown

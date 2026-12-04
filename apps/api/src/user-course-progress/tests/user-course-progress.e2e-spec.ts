@@ -43,11 +43,13 @@ describe("user-progress e2e", () => {
       order: 1,
       title: "零基础",
       description: "从零开始",
+      category: "non-music",
     });
     const secondPack = await insertCoursePack(db, {
       order: 2,
       title: "300个基础句子",
       description: "常用句子",
+      category: "music",
     });
     await insertUserCourseProgress(db, firstPack.id, 0);
     await insertUserCourseProgress(db, secondPack.id, 10);
@@ -66,10 +68,20 @@ describe("user-progress e2e", () => {
           expect.objectContaining({
             title: expect.any(String),
             description: expect.any(String),
+            category: expect.stringMatching(/^(non-music|music)$/),
           }),
         );
         expect(body[0]).not.toHaveProperty("cover");
         expect(body[0]).not.toHaveProperty("courseId");
+
+        const categories = new Map(
+          body.map((item: { coursePackId: string; category: string }) => [
+            item.coursePackId,
+            item.category,
+          ]),
+        );
+        expect(categories.get(firstPack.id)).toBe("non-music");
+        expect(categories.get(secondPack.id)).toBe("music");
       });
   });
 

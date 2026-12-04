@@ -1,10 +1,14 @@
 import type { StatementApiResponse } from "~/api/course-pack";
 
+/** 课程分类（仅是标签，不影响学习/转写流程） */
+export type CourseCategory = "non-music" | "music";
+
 export type CoursePacksItem = {
   id: string;
   title: string;
   description: string;
   cover: string;
+  category: CourseCategory;
 };
 
 export interface Statement extends StatementApiResponse {}
@@ -15,6 +19,7 @@ export type CoursePack = {
   title: string;
   description: string;
   cover: string;
+  category: CourseCategory;
   completionCount: number;
 };
 

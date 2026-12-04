@@ -20,6 +20,7 @@ describe("course pack store", () => {
       title: "课程包1",
       description: "这是一个课程包",
       cover: "",
+      category: "non-music",
       completionCount: 0,
     };
 
@@ -42,8 +43,20 @@ describe("course pack store", () => {
   });
 
   it("removeCoursePack should delete the pack and refresh the list", async () => {
-    const packA: CoursePacksItem = { id: "a", title: "课程包A", description: "", cover: "" };
-    const packB: CoursePacksItem = { id: "b", title: "课程包B", description: "", cover: "" };
+    const packA: CoursePacksItem = {
+      id: "a",
+      title: "课程包A",
+      description: "",
+      cover: "",
+      category: "non-music",
+    };
+    const packB: CoursePacksItem = {
+      id: "b",
+      title: "课程包B",
+      description: "",
+      cover: "",
+      category: "music",
+    };
 
     vi.mocked(fetchCoursePacks)
       .mockResolvedValueOnce([packA, packB])

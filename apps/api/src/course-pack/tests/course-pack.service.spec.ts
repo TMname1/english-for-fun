@@ -252,6 +252,7 @@ describe("CoursePackService", () => {
         description: "描述",
         cover: "c.png",
         video: "course-video/e2e.mp4",
+        category: "music",
       });
       await insertStatement(db, coursePackEntity.id, 2, {
         english: "two",
@@ -273,6 +274,7 @@ describe("CoursePackService", () => {
         description: "描述",
         cover: "c.png",
         video: "course-video/e2e.mp4",
+        category: "music",
         mediaKind: "video",
         statements: [
           { english: "one", chinese: "一", phonetic: "/1/" },

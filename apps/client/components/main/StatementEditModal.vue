@@ -1,7 +1,7 @@
 <template>
   <UModal
     v-model="showStatementEditModal"
-    :prevent-close="isSaving"
+    :prevent-close="isBusy"
   >
     <UContainer
       :ui="{
@@ -116,22 +116,39 @@
         </div>
 
         <div class="flex items-center justify-between gap-3 border-t pt-4 dark:border-gray-700">
-          <p class="hidden text-xs opacity-60 sm:block">
-            这里只编辑当前这一句，课程里其它句子不受影响。
+          <p
+            class="hidden text-xs sm:block"
+            :class="deleteConfirming ? 'font-medium text-red-500' : 'opacity-60'"
+          >
+            {{
+              deleteConfirming
+                ? "再点一次「确认删除」，这句就会从课程里移除，且无法恢复。"
+                : "这里只编辑当前这一句，课程里其它句子不受影响。"
+            }}
           </p>
           <div class="flex gap-3">
             <UButton
               color="gray"
               variant="ghost"
-              :disabled="isSaving"
+              :disabled="isBusy"
               @click="handleClose"
             >
               取消
             </UButton>
             <UButton
+              :color="deleteConfirming ? 'red' : 'gray'"
+              :variant="deleteConfirming ? 'solid' : 'ghost'"
+              :loading="isDeleting"
+              :disabled="isSaving || isLoading || !!loadError"
+              :title="isOnlyStatement ? '这是本题最后一句，不能删除' : '删除当前句子（不可恢复）'"
+              @click="handleDeleteClick"
+            >
+              {{ deleteConfirming ? "确认删除" : "删除该句" }}
+            </UButton>
+            <UButton
               color="primary"
               :loading="isSaving"
-              :disabled="isLoading || !!loadError"
+              :disabled="isDeleting || isLoading || !!loadError"
               @click="handleSave"
             >
               保存并重做本题
@@ -144,7 +161,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 
 import type { CreateCoursePackStatement } from "~/api/course-pack";
@@ -167,8 +184,12 @@ const { showStatementEditModal, closeStatementEditModal } = useStatementEdit();
 
 const isLoading = ref(false);
 const isSaving = ref(false);
+const isDeleting = ref(false);
 const loadError = ref("");
 const errorMessage = ref("");
+/** 删除是破坏性操作：第一次点只进入待确认态，再点一次才真正删除 */
+const deleteConfirming = ref(false);
+let deleteConfirmTimer: ReturnType<typeof setTimeout> | null = null;
 /** /edit 返回的课程包元信息（video 为对象键/外链原文，保存时原样回传） */
 const packMeta = ref({ title: "", description: "", cover: "", video: "" });
 /** /edit 返回的全量句子：保存时整包回传，只替换当前这一条 */
@@ -195,17 +216,26 @@ const form = ref<StatementForm>({
 /** 打开弹窗时是否由本弹窗暂停了游戏，只有自己暂停的才在关闭时恢复 */
 let pausedByModal = false;
 
+onUnmounted(() => {
+  clearDeleteConfirmTimer();
+});
+
 const hasVideo = computed(() => Boolean(courseStore.currentLearning?.video));
 const englishChanged = computed(() => form.value.english.trim() !== originalEnglish.value.trim());
+const isBusy = computed(() => isSaving.value || isDeleting.value);
+/** 服务端 PATCH 要求 statements 非空，只剩一句时不允许删 */
+const isOnlyStatement = computed(() => editStatements.value.length <= 1);
 
 watch(showStatementEditModal, async (visible) => {
   if (visible) {
+    resetDeleteConfirm();
     pausedByModal = gameStore.pauseGame();
     if (pausedByModal) disableAutoPauseCheck();
     await loadCurrentStatement();
     return;
   }
 
+  resetDeleteConfirm();
   if (pausedByModal) {
     pausedByModal = false;
     resumeGame();
@@ -218,6 +248,7 @@ watch(showStatementEditModal, async (visible) => {
 async function loadCurrentStatement() {
   errorMessage.value = "";
   loadError.value = "";
+  resetDeleteConfirm();
 
   const coursePackId = courseStore.currentLearning?.coursePackId;
   if (!coursePackId) {
@@ -346,6 +377,107 @@ async function handleSave() {
   }
 }
 
+/** 第一次点击只进入待确认态（5 秒后自动复位），再点一次才真正删除 */
+function handleDeleteClick() {
+  if (isBusy.value) return;
+  errorMessage.value = "";
+
+  if (isOnlyStatement.value) {
+    errorMessage.value = "这是本题最后一句，无法删除；如需清空请删除整个课程包";
+    return;
+  }
+
+  if (!deleteConfirming.value) {
+    deleteConfirming.value = true;
+    scheduleDeleteConfirmReset();
+    return;
+  }
+
+  resetDeleteConfirm();
+  void handleDelete();
+}
+
+function scheduleDeleteConfirmReset() {
+  clearDeleteConfirmTimer();
+  deleteConfirmTimer = setTimeout(() => {
+    deleteConfirming.value = false;
+    deleteConfirmTimer = null;
+  }, 5000);
+}
+
+function clearDeleteConfirmTimer() {
+  if (deleteConfirmTimer) {
+    clearTimeout(deleteConfirmTimer);
+    deleteConfirmTimer = null;
+  }
+}
+
+function resetDeleteConfirm() {
+  clearDeleteConfirmTimer();
+  deleteConfirming.value = false;
+}
+
+/** 删除当前这一句：PATCH 整包回传其余句子，成功后同步本地学习数据并重开本题 */
+async function handleDelete() {
+  if (isBusy.value) return;
+  errorMessage.value = "";
+
+  const coursePackId = courseStore.currentLearning?.coursePackId;
+  if (!coursePackId) {
+    errorMessage.value = "课程数据尚未载入，请稍后再试";
+    return;
+  }
+
+  const index = currentIndex.value;
+  const remaining = editStatements.value.filter((_, itemIndex) => itemIndex !== index);
+  if (remaining.length === 0) {
+    errorMessage.value = "这是本题最后一句，无法删除；如需清空请删除整个课程包";
+    return;
+  }
+  if (remaining.length === editStatements.value.length) {
+    errorMessage.value = "没有找到要删除的句子，可能课程已被修改";
+    return;
+  }
+
+  isDeleting.value = true;
+  try {
+    await updateCoursePack(coursePackId, {
+      title: packMeta.value.title,
+      description: packMeta.value.description,
+      cover: packMeta.value.cover,
+      video: packMeta.value.video,
+      courses: { statements: remaining },
+    });
+    applyDeletionToLearning(index);
+    toast.success("句子已删除，本题已重新开始");
+    closeStatementEditModal();
+  } catch (error: unknown) {
+    const message = (error as { message?: string })?.message;
+    errorMessage.value = message ? `删除失败：${message}` : "删除失败，请稍后再试";
+  } finally {
+    isDeleting.value = false;
+  }
+}
+
+/** 本地同步：删掉这句并修正下标，避免停在越界的空句上 */
+function applyDeletionToLearning(index: number) {
+  const learning = courseStore.currentLearning;
+  const statements = learning?.statements;
+  if (!statements || index < 0 || index >= statements.length) return;
+
+  statements.splice(index, 1);
+
+  // 删的是最后一句时下标回退，否则 currentStatement 会变成 undefined
+  const nextIndex = Math.min(index, statements.length - 1);
+  if (courseStore.statementIndex !== nextIndex) {
+    courseStore.toSpecificStatement(nextIndex);
+  }
+
+  courseStore.updateMarketedStatements();
+  resetQuestionInput();
+  showQuestion();
+}
+
 /** 用新句子就地更新本地学习数据，避免整页重进；再按新文本重开本题 */
 function applyToLearning(next: CreateCoursePackStatement) {
   const learning = courseStore.currentLearning;
@@ -370,7 +502,8 @@ function applyToLearning(next: CreateCoursePackStatement) {
 }
 
 function handleClose() {
-  if (isSaving.value) return;
+  if (isBusy.value) return;
+  resetDeleteConfirm();
   closeStatementEditModal();
 }
 

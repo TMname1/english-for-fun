@@ -1,4 +1,6 @@
 import type { CreateCoursePackPayload, CreateCoursePackStatement } from "~/api/course-pack";
+import type { CourseCategory } from "~/types";
+import { DEFAULT_COURSE_CATEGORY, isCourseCategory } from "~/utils/courseCategory";
 
 /** 课程包内唯一课程的表单（"分课程"功能已删除：不再是课程数组） */
 export interface CourseForm {
@@ -14,6 +16,8 @@ export interface PackForm {
   cover: string;
   /** 配套视频：对象键（course-video/xxx.mp4）或外部 URL，可为空串 */
   video: string;
+  /** 课程分类（仅是标签）：non-music（默认）/ music */
+  category: CourseCategory;
 }
 
 export type ParseResult =
@@ -167,7 +171,14 @@ export function parseCoursePackJsonImport(fileText: string): PackImportResult {
     return FAIL("完整课程包 JSON 顶层必须是对象（含 title 与 courses）");
   }
 
-  const { title, description, cover, video, courses: rawCourses } = data as Record<string, unknown>;
+  const {
+    title,
+    description,
+    cover,
+    video,
+    category,
+    courses: rawCourses,
+  } = data as Record<string, unknown>;
   if (typeof title !== "string" || !title.trim()) return FAIL("课程包 JSON 缺少 title");
   if (description !== undefined && typeof description !== "string") {
     return FAIL("课程包 JSON 的 description 必须是字符串");
@@ -177,6 +188,9 @@ export function parseCoursePackJsonImport(fileText: string): PackImportResult {
   }
   if (video !== undefined && typeof video !== "string") {
     return FAIL("课程包 JSON 的 video 必须是字符串");
+  }
+  if (category !== undefined && !isCourseCategory(category)) {
+    return FAIL("课程包 JSON 的 category 只能是 non-music 或 music");
   }
   if (Array.isArray(rawCourses)) {
     return FAIL("课程包 JSON 的 courses 必须是单一课程对象，不再支持课程数组");
@@ -195,6 +209,7 @@ export function parseCoursePackJsonImport(fileText: string): PackImportResult {
       description: description ?? "",
       cover: cover ?? "",
       video: video ?? "",
+      category: isCourseCategory(category) ? category : DEFAULT_COURSE_CATEGORY,
     },
     course: courseResult.course,
   };
@@ -248,6 +263,7 @@ export function buildCreateCoursePackPayload(pack: PackForm, course: CourseForm)
       description: pack.description,
       cover: pack.cover,
       video,
+      category: pack.category ?? DEFAULT_COURSE_CATEGORY,
       courses: {
         title: course.title.trim() || undefined,
         description: course.description,

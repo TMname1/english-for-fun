@@ -18,6 +18,7 @@ describe("question", () => {
     expect(userInputWords).toMatchInlineSnapshot(`
       [
         {
+          "diff": null,
           "end": 1,
           "id": 0,
           "incorrect": false,
@@ -28,6 +29,7 @@ describe("question", () => {
           "userInput": "i",
         },
         {
+          "diff": null,
           "end": 5,
           "id": 1,
           "incorrect": false,
@@ -131,6 +133,74 @@ describe("question", () => {
     expect(correctCallback).not.toBeCalled();
     expect(wrongCallback).toBeCalled();
     expect(userInputWords[1].incorrect).toBe(true);
+  });
+
+  it("答错时给出逐字母的纠正结果，开始重打后收起 diff", async () => {
+    const setInputCursorPosition = () => {};
+    const getInputCursorPosition = () => 0;
+
+    const { userInputWords, setInputValue, submitAnswer, fixIncorrectWord, initialize } = useInput({
+      source: () => "i receive it",
+      setInputCursorPosition,
+      getInputCursorPosition,
+    });
+
+    initialize();
+    setInputValue("i recieve it");
+    submitAnswer();
+
+    const receiveWord = userInputWords[1];
+    // 打对的词不展示 diff
+    expect(userInputWords[0].diff).toBeNull();
+    expect(receiveWord.incorrect).toBe(true);
+
+    // 多打的 e 划掉、少打的 e 补上，拼起来仍是 receive
+    expect(receiveWord.diff).toEqual([
+      { type: "same", text: "rec" },
+      { type: "missing", text: "e" },
+      { type: "same", text: "i" },
+      { type: "extra", text: "e" },
+      { type: "same", text: "ve" },
+    ]);
+
+    // 开始重打这个词后 diff 收起
+    await fixIncorrectWord();
+    expect(receiveWord.userInput).toBe("");
+    expect(receiveWord.diff).toBeNull();
+  });
+
+  it("一按键就把所有错词的 diff 一起收起", async () => {
+    const { userInputWords, setInputValue, submitAnswer, fixIncorrectWord, initialize } = useInput({
+      source: () => "i receive apple",
+      setInputCursorPosition: () => {},
+      getInputCursorPosition: () => 0,
+    });
+
+    initialize();
+    setInputValue("i recieve aple");
+    submitAnswer();
+
+    // 两个错词都亮着 diff
+    expect(userInputWords[1].diff).not.toBeNull();
+    expect(userInputWords[2].diff).not.toBeNull();
+
+    // 按下一个键开始重打，全部收起
+    await fixIncorrectWord();
+    expect(userInputWords.every((word) => word.diff === null)).toBe(true);
+  });
+
+  it("答对时不会产生 diff", () => {
+    const { userInputWords, setInputValue, submitAnswer, initialize } = useInput({
+      source: () => "i eat",
+      setInputCursorPosition: () => {},
+      getInputCursorPosition: () => 0,
+    });
+
+    initialize();
+    setInputValue("i eat");
+    submitAnswer();
+
+    expect(userInputWords.every((word) => word.diff === null)).toBe(true);
   });
 
   it.each(["i don‘t", "i don’t", "i don“t", `i don"t`, `i don”t`])(

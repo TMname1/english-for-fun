@@ -24,6 +24,7 @@
               id: coursePack.coursePackId,
               title: coursePack.title,
               description: coursePack.description,
+              category: coursePack.category,
             }"
           >
             <template #actions>

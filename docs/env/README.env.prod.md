@@ -20,6 +20,7 @@ OSS 原生兼容 S3 协议，代码统一走 `@earthworm/storage`（AWS SDK）�
 | `SECRET`        | ✅ 是 | **强随机串**（不要沿用 dev 示例值） | 登录 Cookie 的 HMAC 签名密钥，泄露可伪造登录 Cookie；修改会使已发放凭证失效。 |
 | `AUTH_USERNAME` | ✅ 是 | 生产用户名                          | 单用户登录，详见 `README.login.md`。                                          |
 | `AUTH_PASSWORD` | ✅ 是 | **强密码**                          | 同上。                                                                        |
+| `CORS_ORIGINS`  | 否    | 逗号分隔的额外前端来源              | 追加到代码内置白名单之后；精确匹配、含协议、不带路径，**禁止子域通配符**。    |
 | `PORT`          | 否    | 按需（默认 `3001`）                 | pm2 / 反代上游端口。                                                          |
 | `TTS_PROXY_URL` | 否    | 服务器能直连 Edge TTS 就留空        | 访问微软 TTS 的 HTTP 代理。                                                   |
 
@@ -50,13 +51,13 @@ OSS 原生兼容 S3 协议，代码统一走 `@earthworm/storage`（AWS SDK）�
    但 forge 的音视频上传是**浏览器直接 PUT 到 OSS**（见 `README.backend.md`「为什么素材要直传」），
    浏览器会先发 `OPTIONS` 预检，所以桶的「跨域设置」必须放行前端来源：
 
-   | 项           | 值                                                            |
-   | ------------ | ------------------------------------------------------------- |
-   | 来源 Origin  | `https://bananablog.cc`（有多个前端域名就逐条列出，别用 `*`） |
-   | 允许 Methods | `PUT`、`GET`、`HEAD`                                          |
-   | 允许 Headers | `*`（至少要有 `Content-Type`，浏览器 PUT 文件时会带）         |
-   | 暴露 Headers | `ETag`（可选，便于以后做校验/断点续传）                       |
-   | 缓存时间     | `600`                                                         |
+   | 项           | 值                                                                        |
+   | ------------ | ------------------------------------------------------------------------- |
+   | 来源 Origin  | `https://englishforfun.example.com`（有多个前端域名就逐条列出，别用 `*`） |
+   | 允许 Methods | `PUT`、`GET`、`HEAD`                                                      |
+   | 允许 Headers | `*`（至少要有 `Content-Type`，浏览器 PUT 文件时会带）                     |
+   | 暴露 Headers | `ETag`（可选，便于以后做校验/断点续传）                                   |
+   | 缓存时间     | `600`                                                                     |
 
    没配或配错时，浏览器控制台报 `blocked by CORS policy`，前端提示「直传对象存储失败（多半是 OSS 桶未配置 CORS 跨域规则）」。
 
@@ -92,6 +93,7 @@ AUTH_USERNAME="生产用户名"
 AUTH_PASSWORD="换成强密码"
 # PORT=3001
 # TTS_PROXY_URL=""   # 服务器能直连 Edge TTS 就留空
+# CORS_ORIGINS="https://www.example.com"   # 额外前端来源，逗号分隔；内置兜底已含主站域名
 
 S3_ENDPOINT="https://oss-cn-hangzhou.aliyuncs.com"
 S3_REGION="oss-cn-hangzhou"
@@ -115,8 +117,11 @@ S3_PRESIGN_PUT_EXPIRES_SECONDS="600"
 | `CLARITY`     | 否    | 按需填统计 tag id                                     | 仅在 `NODE_ENV=production` 构建时注入。       |
 | `NODE_ENV`    | 否    | `production`（生产构建）                              | `production` 才会注入 Clarity。               |
 
-> 注意：API 的 CORS 白名单写死在 `apps/api/src/main.ts`
-> （`localhost:*`、`earthworm.cuixueshe.com(:81)` 与 `https://bananablog.cc`）。**换域名需同步改这里的正则**。
+> 注意：API 的 CORS 放行来源 = `apps/api/src/main.ts` 里的**内置兜底清单**
+> （`https://englishforfun.example.com`、过渡期的 `https://example.com`、`localhost:*`、
+> `earthworm.cuixueshe.com(:81)`、`*.english-for-fun-<账号hash>.pages.dev`）+ 环境变量 `CORS_ORIGINS` 追加项。
+> **加域名优先用 `CORS_ORIGINS`（改 env 即可，不用重建镜像）**；内置清单必须精确列举，
+> 禁止写子域通配符（`example.com` 下还有别的项目，通配会让无关子域带 Cookie 调本 API）。
 > 媒体走预签名 URL 直连 OSS，不受 API CORS 限制。
 
 ## 三、Course Forge（`apps/api/.env.prod` 的 FORGE\_\* 段）

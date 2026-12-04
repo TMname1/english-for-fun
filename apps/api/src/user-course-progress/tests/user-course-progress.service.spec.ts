@@ -65,6 +65,24 @@ describe("user-progress service", () => {
       );
     });
 
+    it("should return the course pack category", async () => {
+      const musicPack = await insertCoursePack(db, {
+        order: 1,
+        title: "MV 金曲",
+        category: "music",
+      });
+      const plainPack = await insertCoursePack(db, { order: 2, title: "零基础" });
+
+      await userCourseProgressService.upsert(plainPack.id, 1);
+      await userCourseProgressService.upsert(musicPack.id, 1);
+
+      const recentCoursePacks = await userCourseProgressService.getRecentCoursePacks(3);
+
+      const byId = new Map(recentCoursePacks.map((pack) => [pack.coursePackId, pack]));
+      expect(byId.get(musicPack.id)?.category).toBe("music");
+      expect(byId.get(plainPack.id)?.category).toBe("non-music");
+    });
+
     it("should order results by most recently updated progress", async () => {
       const first = await insertCoursePack(db, { order: 1, title: "零基础" });
       const second = await insertCoursePack(db, { order: 2, title: "300个基础句子" });

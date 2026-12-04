@@ -239,23 +239,23 @@
 
     <div class="flex flex-wrap gap-x-10 gap-y-4">
       <div>
-        <label class="mb-1 block text-sm font-medium">类型</label>
+        <label class="mb-1 block text-sm font-medium">分类</label>
         <div class="flex gap-4 text-sm">
           <label class="flex items-center gap-1.5">
             <input
-              v-model="form.type"
+              v-model="form.category"
               type="radio"
-              value="dialogue"
+              value="non-music"
             />
-            <span>对话 dialogue</span>
+            <span>非音乐</span>
           </label>
           <label class="flex items-center gap-1.5">
             <input
-              v-model="form.type"
+              v-model="form.category"
               type="radio"
               value="music"
             />
-            <span>音乐 music</span>
+            <span>音乐</span>
           </label>
         </div>
       </div>
@@ -306,6 +306,7 @@ import { computed, onBeforeUnmount, reactive, ref, watch } from "vue";
 import { toast } from "vue-sonner";
 
 import type { BiliDownloadView, BiliInfo, BiliLoginStatus } from "~/api/bili";
+import type { CourseCategory } from "~/types";
 import {
   cancelBiliDownload,
   fetchBiliDownload,
@@ -376,10 +377,16 @@ const downloadingInProgress = ref(false);
 
 const form = reactive({
   title: "",
-  type: "dialogue" as "dialogue" | "music",
+  /** 分类只是标签；提交给 forge / B 站下载接口时再映射成技术值 type */
+  category: "non-music" as CourseCategory,
   desc: "",
   language: "en",
 });
+
+/** 非音乐 → dialogue，音乐 → music（forge 流水线的老枚举值，不改动以兼容历史任务） */
+function forgeTypeOf(category: CourseCategory): "dialogue" | "music" {
+  return category === "music" ? "music" : "dialogue";
+}
 
 const submitting = computed(() => props.uploading || downloadingInProgress.value);
 
@@ -429,7 +436,7 @@ async function handleSubmit() {
       kind: "file",
       file: file.value,
       title: form.title.trim(),
-      type: form.type,
+      type: forgeTypeOf(form.category),
       language: form.language,
       desc: form.desc.trim() || undefined,
     });
@@ -517,7 +524,7 @@ async function beginDownload() {
     const { downloadId } = await startBiliDownload({
       url: biliUrl.value.trim(),
       title: form.title.trim() || info.value?.title || "B 站视频",
-      type: form.type,
+      type: forgeTypeOf(form.category),
       p: params.p,
       qn: params.qn || undefined,
       language: form.language,

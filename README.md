@@ -4,6 +4,8 @@
 
 > Learn English by typing: course videos are split into sentences, and you type each Chinese sentence out in English (or take dictation) while listening to the original audio.
 
+This project is a derivative of the original [cuixueshe/earthworm](https://github.com/cuixueshe/earthworm).
+
 ## ✨ What it does
 
 - **Typing-based learning game** — two modes: Chinese → English (default) and dictation. A custom per-character input field with typing sounds, each sentence split into Question / Answer phases, scored live.
@@ -65,7 +67,7 @@ Open <http://localhost:3000> and sign in with `AUTH_TFGZSDVU` / `AUTH_PASSWORD` 
 **Optional**:
 
 - The "import video" pipeline needs an Alibaba Bailian API key (`FORGE_ASR_API_KEY` / `FORGE_LLM_API_KEY`); every variable is documented in [local env variables](./docs/env/README.env.dev.md).
-- A local Langfuse UI starts alongside `pnpm docker:start`: <http://localhost:3002> (`dev@local.test` / `langfuse1234`).
+- Trace export is optional and goes straight to Langfuse Cloud: set `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` (and leave `LANGFUSE_BASE_URL` at `https://cloud.langfuse.com`). The self-hosted Langfuse stack used to run in `docker-compose.yml` and has been removed — there is no local UI on port 3002 any more.
 - `pnpm docker:stop` stops services; `pnpm docker:down` removes containers but keeps data volumes.
 
 ## ☁️ Deploy

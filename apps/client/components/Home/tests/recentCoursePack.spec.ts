@@ -10,12 +10,16 @@ vi.mock("~/api/user-course-progress", () => ({
   fetchUserRecentCoursePacks: vi.fn(),
 }));
 
-function buildCoursePack(index: number): UserRecentCoursePack {
+function buildCoursePack(
+  index: number,
+  category: "non-music" | "music" = "non-music",
+): UserRecentCoursePack {
   return {
     id: index,
     coursePackId: `pack-${index}`,
     title: `课程包${index}`,
     description: `这是课程包${index}`,
+    category,
   };
 }
 
@@ -55,6 +59,19 @@ describe("recent course pack", () => {
     ]);
     expect(wrapper.find("img").exists()).toBe(false);
     expect(wrapper.find("figure").exists()).toBe(false);
+  });
+
+  it("should show category badge on each recent card", async () => {
+    vi.mocked(fetchUserRecentCoursePacks).mockResolvedValue([
+      buildCoursePack(1, "music"),
+      buildCoursePack(2, "non-music"),
+    ]);
+
+    const wrapper = mountRecentCoursePack();
+    await flushPromises();
+
+    const badges = wrapper.findAll(".course-pack-card .badge");
+    expect(badges.map((badge) => badge.text())).toEqual(["音乐", "非音乐"]);
   });
 
   it("should show empty state when there is no valid record", async () => {

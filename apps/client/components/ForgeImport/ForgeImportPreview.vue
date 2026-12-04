@@ -216,6 +216,7 @@ function buildPayload(): CreateCoursePackPayload | null {
     description: localDescription.value.trim(),
     cover: data?.cover ?? "",
     video: props.job.videoKey || undefined,
+    category: props.job.type === "music" ? "music" : "non-music",
     courses: {
       title: data?.courses?.title ?? localTitle.value.trim(),
       description: data?.courses?.description ?? "",

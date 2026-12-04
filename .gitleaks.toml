@@ -1,0 +1,232 @@
+# gitleaks 配置：防止密钥进入 git。
+#
+# 用法：
+#   本地提交前 → scripts/secrets-guard.mjs 自动调用（见 .simple-git-hooks.js）
+#   CI         → .github/workflows/secrets.yml（工作树 + 本次推送区间 + 每周全历史）
+#   手动全量   → gitleaks git . -c .gitleaks.toml --redact
+#   手动工作树 → gitleaks dir . -c .gitleaks.toml --redact
+#
+# 设计原则：只加"确定性高、误报低"的规则。宁可漏掉可疑值靠人工 review，
+# 也不要天天误报——狼来了的规则最终会被 --no-verify 绕过。
+#
+# 注意：gitleaks >= 8.19 的 allowlist 必须写成 [[allowlists]]，
+# 旧的顶层 [allowlist] 会被静默忽略（踩过这个坑）。
+
+title = "earthworm secrets policy"
+
+# 继承内置规则集（AWS / GCP / GitHub token / 通用高熵串等）
+[extend]
+useDefault = true
+
+# ---------------------------------------------------------------------------
+# 自定义规则：本项目实际使用、但内置规则覆盖不足的云服务
+# ---------------------------------------------------------------------------
+
+[[rules]]
+id = "aliyun-access-key-id"
+description = "阿里云 AccessKey ID（LTAI 开头，泄露即可调用 OSS/ECS/ACR）"
+regex = '''\bLTAI[0-9A-Za-z]{12,24}\b'''
+keywords = ["LTAI"]
+
+[[rules]]
+id = "aliyun-acr-instance"
+description = "阿里云 ACR 个人版实例专属域名（泄露即暴露具体仓库地址）"
+regex = '''crpi-[a-z0-9]{10,20}\.cn-[a-z-]+\.personal\.cr\.aliyuncs\.com'''
+keywords = ["crpi-"]
+
+[[rules]]
+id = "tencent-cloud-secret-id"
+description = "腾讯云 SecretId"
+regex = '''\bAKID[0-9A-Za-z]{13,40}\b'''
+keywords = ["AKID"]
+
+[[rules]]
+id = "langfuse-api-key"
+description = "Langfuse API Key（真实 UUID 格式；占位符 pk-lf-xxxx 不会命中）"
+regex = '''\b[ps]k-lf-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'''
+keywords = ["pk-lf-", "sk-lf-"]
+
+[[rules]]
+id = "database-url-with-credentials"
+description = "连接串里带明文密码"
+regex = '''\b(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?|redis|amqp)://[^:\s/@]+:[^@\s/]{6,}@'''
+keywords = ["://"]
+
+[[rules]]
+id = "private-key-block"
+description = "私钥文件内容"
+regex = '''-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----'''
+
+# ---------------------------------------------------------------------------
+# 白名单
+# ---------------------------------------------------------------------------
+
+# 全局白名单：gitleaks 默认把 paths 与 regexes 视为 OR（同一块内任一命中即放行），
+# 所以「路径豁免」与「值豁免」必须拆成独立块，否则一写 paths 就等于整个目录放过。
+# 下面按目的拆成 1 个 paths-only + 3 个 regex-only。
+
+# 1) 不参与扫描的路径：依赖、锁文件、本配置自身、代码图谱产物（生成物/非源码）
+[[allowlists]]
+description = "不参与扫描的依赖与生成物路径"
+paths = [
+  '''node_modules''',
+  '''pnpm-lock\.yaml''',
+  '''\.gitleaks\.toml''',
+  '''\.code-review-graph''',
+]
+
+# 2) 占位符与模板变量：按「值」全局放行
+[[allowlists]]
+description = "占位符模板值（xxx / <region> / your-key / example.com / placeholder / change-me）"
+regexes = [
+  '''x{6,}''',                       # crpi-xxxxxxxx / pk-lf-xxxxxxxx
+  '''<[^>\n]{2,}>''',                # <region> / <命名空间>
+  '''(?i)your[-_ ]?[a-z]*''',        # your-key-id
+  '''(?i)example\.com''',
+  '''(?i)placeholder''',
+  '''(?i)change[-_]?me''',
+]
+
+# 3) 本地回环地址：只对连接串规则放行（dev 库），不再顺带豁免其它规则
+[[allowlists]]
+description = "本地回环地址的 dev 连接串"
+targetRules = ["database-url-with-credentials"]
+regexes = [
+  '''(?i)localhost''',
+  '''127\.0\.0\.1''',
+]
+
+# 4) 含中文的值：说明性占位（如「换成一个长随机字符串」），不可能是真实凭证
+[[allowlists]]
+description = "含中文的说明性占位值"
+regexes = [
+  '''\p{Han}''',
+]
+
+# 本地开发 / CI 的测试连接串：密码是字面量 password，属占位。
+# 注意：这里按 secret 片段匹配（默认行为）。8.30 的 regexTarget = "match"
+# 在 dir 模式下未按预期生效，因此不依赖它——真实密码不可能恰好是 password。
+[[allowlists]]
+description = "占位密码 password 的连接串"
+targetRules = ["database-url-with-credentials"]
+regexes = [
+  '''(?i):password($|@|\?)''',
+]
+
+# 测试夹具里的弱口令，不构成真实风险
+[[allowlists]]
+description = "测试用弱口令"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''(?i)^(test|password|secret|admin)[-_\w]{0,12}$''',
+]
+
+# CI 文件里显式声明的测试固定值（ci.yml 内有注释说明非生产密钥）
+# 注意：历史上这个文件叫 ci.yaml（4ff222c），改名后才叫 ci.yml。
+# 路径写死单数会漏掉历史提交里的同名文件，故两种扩展名都匹配。
+# condition = "AND"：必须同时命中「路径」和「值」，否则等于整份 ci 配置豁免——
+# 实测过未加 AND 时，往 ci.yaml 写一个新密钥完全不会被检出。
+[[allowlists]]
+condition = "AND"
+description = "CI 测试固定值"
+targetRules = ["generic-api-key"]
+paths = ['''\.github/workflows/ci\.ya?ml$''']
+regexes = [
+  '''sjldk92#sd903mnc''',
+  '''test-password''',
+]
+
+# ---------------------------------------------------------------------------
+# 按「值」精确放行：只放过这几个字面量，不影响同规则对真实密钥的检出
+# ---------------------------------------------------------------------------
+
+# 文档里曾写的本地自托管 Langfuse 初始化 key（LANGFUSE_INIT_PROJECT_* 的固定默认值）。
+# 熵仅 ~1.2（全重复数字），非真实凭证；栈已下线，此处保留纯为防御性放行。
+[[allowlists]]
+description = "Langfuse 本地栈固定占位 key（非真实凭证）"
+targetRules = ["langfuse-api-key"]
+regexes = [
+  '''pk-lf-1{8}-1{4}-1{4}-1{4}-1{12}''',
+  '''sk-lf-2{8}-2{4}-2{4}-2{4}-2{12}''',
+]
+
+# auth e2e 里手工伪造的 JWT：payload 是 {"u":"admin"} 的 base64，签名段是字面量
+# forged-signature，用于断言「篡改 cookie → 401」，不含任何可用凭证。
+[[allowlists]]
+description = "auth e2e 的伪造 JWT 夹具"
+targetRules = ["generic-api-key"]
+regexes = [
+  '''eyJ1IjoiYWRtaW4ifQ\.forged-signature''',
+]
+
+# ---------------------------------------------------------------------------
+# 历史遗留：只存在于 git 历史，当前工作树里已全部删除
+# ---------------------------------------------------------------------------
+# 共同背景：这些值来自上游模板 cuixueshe/earthworm 的早期导入提交（4ff222c），
+# 随后的提交里自托管 Logto / Langfuse 两套栈整体下线，当前 compose 只剩 db/testdb/minio。
+# 放行只针对「这些字面量 + 这些文件」，同规则对任何其它密钥的检出不受影响。
+# 若真要抹掉，只能 git filter-repo 重写历史（会重写全部 SHA），代价见 README。
+
+# compose 用 ${VAR:-default} 引用密码：串里没有真值，但内置规则只认
+# 「://user:xxx@」的形状，会把整个变量表达式当密码（报告里的熵就是变量名算出来的）。
+# 属结构性误报，按规则放行，不必逐个文件写死。
+[[allowlists]]
+description = "连接串密码位是 ${VAR:-default} 插值，不含真实值"
+targetRules = ["database-url-with-credentials"]
+regexes = [
+  '''\$\{[A-Za-z0-9_]+(?::-?[^}]*)?\}''',
+]
+
+# ⚠️ 陷阱：gitleaks 的 [[allowlists]] 里 paths 与 regexes 默认是 **OR** 关系
+# （同一个块内任一条件命中即放行）。只要写了 paths，就等于「这个文件里的任何
+# 命中都放过」——实测过：docker-compose.yml 换个完全不同的真实密码也会被吞掉。
+# 因此「文件 + 具体值」这种组合必须显式写 condition = "AND"。
+
+# Logto 官方 compose 示例里的固定弱口令（postgres 的 leet 写法），上游原样带过来。
+[[allowlists]]
+condition = "AND"
+description = "Logto 官方示例 compose 的固定口令"
+targetRules = ["database-url-with-credentials"]
+paths = ['''^docker-compose\.yml$''']
+regexes = [
+  ''':p0stgr3s@''',
+]
+
+# README 里的 Logto 后台本地 admin 口令（logto_db_init_data.zip 种子数据，仅 localhost:3011）。
+# 只对本地种子库有意义，且上游 README 里公开写着；两种后缀都覆盖。
+[[allowlists]]
+condition = "AND"
+description = "上游 README 的本地 Logto admin 种子口令"
+targetRules = ["generic-api-key"]
+paths = ['''^README\.md$''']
+regexes = [
+  '''WkN7g5-[A-Za-z0-9]{8}''',
+]
+
+# NestJS 脚手架 README 自带的 shields.io 徽章 URL（?token=abc123def456），纯占位。
+[[allowlists]]
+condition = "AND"
+description = "NestJS 模板 README 的 shields.io 徽章占位 token"
+targetRules = ["generic-api-key"]
+paths = ['''^apps/api/README\.md$''']
+regexes = [
+  '''^abc123def456$''',
+]
+
+# 两个 Logto client secret，均已随实例/租户一起作废：
+#   - apps/api/.env.example：指向 http://localhost:3010 的自建实例（栈已删）
+#   - .github/workflows/ci.yaml：指向 Logto Cloud 租户 https://g7aj5i.logto.app
+#     该租户的 OIDC discovery 已返回 404（2026-12-04 核实），密钥无处可用。
+# 换成新的 Logto 实例时，绝不要把真实 secret 写回 example / ci 文件。
+[[allowlists]]
+condition = "AND"
+description = "已作废的两个 Logto client secret（自建栈下线 / 云端租户已删）"
+targetRules = ["generic-api-key"]
+paths = [
+  '''^apps/api/\.env\.example$''',
+  '''^\.github/workflows/ci\.ya?ml$''',
+]
+regexes = [
+  '''^8GwCl4UQKB7oYtEmalNafrbJlC348quo$''',
+  '''^AIC9U5TYba73JxMETuj9JeFaLyXFVdWa$''',
+]

@@ -23,6 +23,7 @@ export class UserCourseProgressService {
         coursePackId: userCourseProgress.coursePackId,
         title: coursePack.title,
         description: coursePack.description,
+        category: coursePack.category,
       })
       .from(userCourseProgress)
       .orderBy(desc(userCourseProgress.updatedAt))
