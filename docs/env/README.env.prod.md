@@ -110,18 +110,20 @@ S3_PRESIGN_PUT_EXPIRES_SECONDS="600"
 生产构建链 `pnpm build:client` → `nuxt generate --dotenv .env.prod` 读取该文件（模板 `.env.prod.example`）。
 值会打包进浏览器产物，**禁放任何密钥**。
 
-| 变量          | 必填  | 生产取值                                              | 说明                                          |
-| ------------- | ----- | ----------------------------------------------------- | --------------------------------------------- |
-| `API_BASE`    | ✅ 是 | 生产 API 地址，如 `http://earthworm.cuixueshe.com:81` | 前端所有请求的 baseURL。                      |
-| `ALLOW_FORGE` | 否    | 建议 `0`                                              | 生产关闭「导入视频」入口；非 `0` 均视为开启。 |
-| `CLARITY`     | 否    | 按需填统计 tag id                                     | 仅在 `NODE_ENV=production` 构建时注入。       |
-| `NODE_ENV`    | 否    | `production`（生产构建）                              | `production` 才会注入 Clarity。               |
+| 变量          | 必填  | 生产取值                                                  | 说明                                                      |
+| ------------- | ----- | --------------------------------------------------------- | --------------------------------------------------------- |
+| `API_BASE`    | ✅ 是 | 生产 API 地址，如 `https://englishforfun-api.example.com` | 前端所有请求的 baseURL。改完必须重新构建+部署前端才生效。 |
+| `ALLOW_FORGE` | 否    | 建议 `0`                                                  | 生产关闭「导入视频」入口；非 `0` 均视为开启。             |
+| `CLARITY`     | 否    | 按需填统计 tag id                                         | 仅在 `NODE_ENV=production` 构建时注入。                   |
+| `NODE_ENV`    | 否    | `production`（生产构建）                                  | `production` 才会注入 Clarity。                           |
 
 > 注意：API 的 CORS 放行来源 = `apps/api/src/main.ts` 里的**内置兜底清单**
 > （`https://englishforfun.example.com`、过渡期的 `https://example.com`、`localhost:*`、
 > `earthworm.cuixueshe.com(:81)`、`*.english-for-fun-<账号hash>.pages.dev`）+ 环境变量 `CORS_ORIGINS` 追加项。
 > **加域名优先用 `CORS_ORIGINS`（改 env 即可，不用重建镜像）**；内置清单必须精确列举，
 > 禁止写子域通配符（`example.com` 下还有别的项目，通配会让无关子域带 Cookie 调本 API）。
+> ⚠️ 放行的是**前端 Origin**，与 `API_BASE` 指向的 API 域名无关 —— 换 API 域名**不用**改 CORS，
+> 也不用把 API 自己的域名加进白名单（浏览器发请求时 Origin 永远是前端域名）。
 > 媒体走预签名 URL 直连 OSS，不受 API CORS 限制。
 
 ## 三、Course Forge（`apps/api/.env.prod` 的 FORGE\_\* 段）

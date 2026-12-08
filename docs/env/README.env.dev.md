@@ -114,7 +114,8 @@ AUTH_PASSWORD="test-password"
 API_BASE="http://localhost:3001"
 ```
 
-> API 的 CORS 白名单写死在 `apps/api/src/main.ts`（`localhost:*` 与 `earthworm.cuixueshe.com(:81)`），
+> API 的 CORS 白名单写死在 `apps/api/src/main.ts`（`localhost:*`、`earthworm.cuixueshe.com(:81)`、
+> `*.english-for-fun-<账号hash>.pages.dev` + 生产前端域名；放行的是前端 Origin，与 API 域名无关），
 > dev 的 `localhost` 已覆盖，无需改动。
 
 ## 三、Course Forge 流水线（`apps/api/.env` 的 FORGE\_\* 段，仅用视频转课程功能时）
