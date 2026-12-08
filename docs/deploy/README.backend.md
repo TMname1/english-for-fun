@@ -1,13 +1,13 @@
 # 后端部署操作指南（README.backend.md）
 
-把 `apps/api` 部署到阿里云 ECS（2核2G），通过 Cloudflare Tunnel 对外提供 `https://api.example.com`。
+把 `apps/api` 部署到阿里云 ECS（2核2G），通过 Cloudflare Tunnel 对外提供 `https://englishforfun-api.example.com`。
 环境变量逐项说明见 [README.env.prod.md](README.env.prod.md)。
 
 ## 架构与原理
 
 ```
 浏览器 → https://englishforfun.example.com（CF Pages 前端）
-       → https://api.example.com（CF 自动签证书）
+       → https://englishforfun-api.example.com（CF 自动签证书）
        → Cloudflare Tunnel（出站连接，服务器无需开任何入站端口）
        → 宿主机 cloudflared（apt 安装，systemd 服务）
        → 127.0.0.1:3001 api 容器（NestJS）
@@ -192,7 +192,7 @@ curl -i http://127.0.0.1:3001/auth/me                    # 401 JSON = 正常（�
 curl -i -X POST http://127.0.0.1:3001/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username":"<用户名>","password":"<密码>"}'        # 200/201 + Set-Cookie
-curl -i https://api.example.com/auth/me                   # 401 = CF 链路通
+curl -i https://englishforfun-api.example.com/auth/me                   # 401 = CF 链路通
 ```
 
 最后浏览器打开 `https://englishforfun.example.com`：登录、上传音频/视频（走 OSS）、TTS 发音、跑一个 forge 转写（验证 ffmpeg 子进程）各试一次。
