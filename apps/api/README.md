@@ -33,7 +33,7 @@ pnpm dev:serve      # 启动后端（watch 模式，自动先构建 schema / sto
 - **启动自检**（`src/common/db.ts`）：连接后校验 6 张必需表（course_packs、statements、course_history、mastered_elements、user_course_progress、user_learning_activities），缺表直接在启动阶段报错并提示 `pnpm docker:start && pnpm db:init`，而不是每个请求都 500。`NODE_ENV=test` 跳过。
 - **全局 ValidationPipe + HttpExceptionFilter**：错误统一返回 `{ data: {}, message }`。
 - **对象存储**：视频 / TTS 缓存 / forge JSON 产物全部存 S3 协议对象存储（`@earthworm/storage`，dev MinIO / prod 阿里云 OSS），前端通过预签名 URL 直连播放（支持 Range seek）。API 不再挂载 `/course-audio`、`/course-video` 静态目录。
-- **CORS 白名单**：`localhost:*` 与 `earthworm.cuixueshe.com(:81)`；JSON body 上限 10mb（课程导入含逐词时间戳）。
+- **CORS 白名单**：放行的是**请求的 Origin（前端域名）**，与 API 自己的域名无关；内置 `localhost:*`、`earthworm.cuixueshe.com(:81)`、`*.english-for-fun-<账号hash>.pages.dev` 与生产前端域名，另可用 `CORS_ORIGINS` 追加。JSON body 上限 10mb（课程导入含逐词时间戳）。
 - **DB Provider**：`src/global/providers/db.provider.ts` 以 `DB` Symbol 全局注入 drizzle 实例，schema 来自 `@earthworm/schema`。
 
 ## 业务模块
