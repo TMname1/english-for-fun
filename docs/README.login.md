@@ -61,8 +61,8 @@
 
 ## 部署注意事项
 
-- Cookie 使用 `SameSite=Lax`：前端和 API 需**同站**（如本地 `localhost:3000` → `localhost:3001`，端口不同没关系；生产建议同域名反向代理）。若前后端部署在完全不同的域名下，Cookie 不会被发送，需要改为同域部署。
-- API 的 CORS 已开启 `credentials: true`，允许的 origin 见 `apps/api/src/main.ts`（localhost 与 earthworm.cuixueshe.com），新增域名时在那里补。
+- Cookie 按 `NODE_ENV` 切换（`apps/api/src/auth/auth.service.ts`）：dev 为 `SameSite=Lax; Secure=false`（`localhost:3000`→`localhost:3001` 同站，端口不同无影响）；`NODE_ENV=prod` 为 `SameSite=None; Secure`，所以生产前端与 API 跨站也能携带 Cookie，但**浏览器必须走 https**。Cookie 未设 `domain`（host-only），挂在 API 域名下 —— 因此**换 API 域名 = 所有人重新登录一次**。
+- API 的 CORS 已开启 `credentials: true`，允许的 origin 见 `apps/api/src/main.ts`（`localhost:*`、`earthworm.cuixueshe.com(:81)`、Pages 预览域、生产前端域名）。**新增「前端」域名时在那里或 `CORS_ORIGINS` 补；换「API」域名不用动 CORS。**
 - 登录凭证只存在于后端 env，**不要**把 `AUTH_PASSWORD` 放进 `apps/client/.env`（前端 env 会打包进浏览器产物）。
 - Swagger（`/swagger`）同样需要登录：先在浏览器里登录前端，再打开 Swagger 即可携带 Cookie 访问。
 

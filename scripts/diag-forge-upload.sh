@@ -8,7 +8,7 @@
 #
 # 可选环境变量：
 #   COMPOSE_DIR=/opt/earthworm   生产部署目录（含 docker-compose.yml / .env / .env.prod）
-#   CF_HOST=https://api.bananablog.cc
+#   CF_HOST=https://englishforfun-api.bananablog.cc
 #   REPORT=/tmp/xxx.log          报告路径
 #
 # 说明：api 容器是 node:22-bookworm-slim，没有 curl，容器内探测一律用 node -e。
@@ -22,7 +22,7 @@ set -uo pipefail
 umask 077
 
 COMPOSE_DIR="${COMPOSE_DIR:-/opt/earthworm}"
-CF_HOST="${CF_HOST:-https://api.bananablog.cc}"
+CF_HOST="${CF_HOST:-https://englishforfun-api.bananablog.cc}"
 LOCAL_API="http://127.0.0.1:3001"
 OSS_PROBE=0
 
